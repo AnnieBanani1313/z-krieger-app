@@ -1145,8 +1145,8 @@ function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
   imgEl.classList.remove("clean-alpha");
   imgEl.dataset.cleaned = "";
   // Krieger-Bild schon einmal freigestellt? Dann aus dem Speicher holen statt neu zu rechnen.
-  // Krieger (c…) und nachgelieferte Universum-Bilder (u_…) werden freigestellt
-  const cleanable = /^(c\d|u_)/.test(baseName);
+  // Krieger (c…) und nachgelieferte Kämpfer-Bilder (k_…) werden freigestellt
+  const cleanable = /^(c\d|k_)/.test(baseName);
   if (cleanable && !skipStore) {
     _idbGet(baseName).then(blob => {
       if (imgEl.dataset.targetBase !== baseName) return;

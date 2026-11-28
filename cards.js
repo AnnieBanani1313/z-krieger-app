@@ -19,7 +19,7 @@
     { stage: 5, code: "SCR", name: "SECRET RARE",  weight: 2,  col: "#ffd166" }
   ];
   const STAGE_TAGS = ["ERWACHEN", "KAMPFGEIST", "VERWANDLUNG", "GRENZENLOS", "LEGENDE"];
-  // Weitere Figuren aus dem Dragonball-Universum (universe-data.js): je 1 Karte
+  // Eigene, frei erfundene Kämpfer (universe-data.js): je 1 Karte
   const UNI = typeof UNIVERSE !== "undefined" ? UNIVERSE : [];
   const UNI_GROUPS = typeof UNIVERSE_GROUPS !== "undefined" ? UNIVERSE_GROUPS : [];
   const UNI_CHANCE = 0.4;              // Anteil Universum-Karten in einem Booster
@@ -35,6 +35,14 @@
     if (!state.cardPacks || typeof state.cardPacks !== "object") state.cardPacks = { std: 0, gold: 0 };
     if (typeof state.cardShards !== "number") state.cardShards = 0;
     if (!Array.isArray(state.cardGroupsDone)) state.cardGroupsDone = [];
+    // Alte Dragonball-Universum-Karten (u_…) gibt es nicht mehr: in Splitter umtauschen
+    Object.keys(state.cards).forEach(k => {
+      if (k.startsWith("u_")) {
+        state.cardShards += state.cards[k] || 0;
+        delete state.cards[k];
+      }
+    });
+    state.cardGroupsDone = state.cardGroupsDone.filter(g => UNI_GROUPS.some(x => x.id === g));
     if (!state.cardTrack) {
       // Erster Start der Sammlung: Fortschritt merken (keine rückwirkende Flut) + Starter-Packs
       state.cardTrack = { level: state.level, campaign: state.campaignStage || 1, boss: state.bossWins || 0 };
@@ -58,8 +66,9 @@
     };
   }
 
-  // Universum-Karte: Schlüssel "u_<id>"
-  const uniKey = (u) => `u_${u.id}`;
+  // Kämpfer-Karte: Schlüssel "k_<id>" (siehe universe-data.js)
+  const UNI_PREFIX = typeof UNIVERSE_PREFIX !== "undefined" ? UNIVERSE_PREFIX : "k_";
+  const uniKey = (u) => `${UNI_PREFIX}${u.id}`;
   const uniGroup = (u) => UNI_GROUPS.find(g => g.id === u.g) || { name: "", mark: "★" };
   function uniData(u) {
     const i = UNI.indexOf(u);
@@ -70,14 +79,14 @@
       key: uniKey(u),
       cost: Math.min(9, u.r + 1 + (i % 2)),
       power: u.r * 10000 + (i % 4) * 2500,
-      no: `DB-${String(i + 1).padStart(3, "0")}`,
+      no: `KG-${String(i + 1).padStart(3, "0")}`,
       img: uniKey(u), fallback: uniKey(u),
       effect: `<span class="zk-tag">${g.name}</span> ${u.bio}`,
       type: `${r.name} · ${g.name}`
     };
   }
   function dataForKey(key) {
-    if (key.startsWith("u_")) {
+    if (key.startsWith(UNI_PREFIX)) {
       const u = UNI.find(x => uniKey(x) === key);
       return u ? uniData(u) : null;
     }
@@ -85,9 +94,12 @@
     return cardData(cid, st);
   }
 
-  // Geheimnis-Silhouette für Karten ohne eigenes Bild: eine allgemeine Kämpfer-Gestalt
-  // (keine bestimmte Figur) mit Aura in der Farbe der Figur und einem großen "?".
+  // Gezeichnete Kämpfer-Figur (drawFighter aus universe-data.js), sonst Geheimnis-Silhouette
   function crestHTML(d) {
+    if (typeof drawFighter === "function" && d.uni) return drawFighter(d.uni);
+    return silhouetteHTML(d);
+  }
+  function silhouetteHTML(d) {
     const flames = [
       "M50 4 C58 18 66 22 70 34 C76 26 80 20 80 12 C90 30 92 48 86 64 C94 60 98 54 98 46 C102 72 92 96 72 110 L28 110 C8 96 -2 72 2 46 C2 54 6 60 14 64 C8 48 10 30 20 12 C20 20 24 26 30 34 C34 22 42 18 50 4Z"
     ];
@@ -121,7 +133,7 @@
           <div class="zk-art"><img alt="" data-base="${d.img}" data-fallback="${d.fallback}"><span class="zk-art-fb">${d.uni ? crestHTML(d) : d.c.name.slice(0, 1)}</span></div>
           <div class="zk-cost">${d.cost}</div>
           <div class="zk-power">${d.power.toLocaleString("de-DE").replace(/\./g, "")}</div>
-          <div class="zk-side">${d.uni ? "DB-UNIVERSUM" : "Z-KRIEGER"}</div>
+          <div class="zk-side">${d.uni ? "NEUE KÄMPFER" : "Z-KRIEGER"}</div>
           <div class="zk-effect">${d.effect}</div>
           <div class="zk-plate">
             <span class="zk-rar">${d.r.code}</span>
@@ -178,7 +190,7 @@
         <li><b>Boss besiegt</b> → 1 Gold-Booster (mind. Super Rare)</li>
         <li><b>Doppelte Karte</b> → 1 Splitter · ${SHARDS_PER_PACK} Splitter = 1 Booster</li>
         <li><b>Komplettes Set</b> (alle 5 Stufen eines Kriegers) → +5% KI bei jedem Training</li>
-        <li><b>Dragonball-Universum</b>: ${UNI.length} weitere Figuren tauchen in Boostern auf · komplette Gruppe → 1 Gold-Booster</li>
+        <li><b>Neue Kämpfer</b>: ${UNI.length} eigene Figuren tauchen in Boostern auf · komplette Gruppe → 1 Gold-Booster</li>
       </ul>
     </details>
     <div id="zk-sections" class="zk-sections"></div>
@@ -271,11 +283,11 @@
     hydrateImages(wrap);
   }
 
-  // Album-Bereich für das Dragonball-Universum, nach Gruppen sortiert
+  // Album-Bereich für die neuen Kämpfer, nach Gruppen sortiert
   function renderUniverseSections() {
     if (!UNI.length) return "";
     const haveAll = UNI.filter(u => state.cards[uniKey(u)] > 0).length;
-    const head = `<div class="zk-uni-head"><span>DRAGONBALL-UNIVERSUM</span><small>${haveAll} / ${UNI.length}</small></div>
+    const head = `<div class="zk-uni-head"><span>NEUE KÄMPFER</span><small>${haveAll} / ${UNI.length}</small></div>
       <p class="zk-uni-note">Komplette Gruppe → einmalig 1 Gold-Booster</p>`;
     return head + UNI_GROUPS.map(g => {
       const members = UNI.filter(u => u.g === g.id);
@@ -392,7 +404,7 @@
       let w = base;
       if (kind === "gold") w = i === CARDS_PER_PACK - 1 ? [0, 0, 0, 75, 25] : [0, 0, 62, 28, 10];
       const stage = rollStage(w);
-      // Mit 40 % eine Figur aus dem Dragonball-Universum mit passender Seltenheit
+      // Mit 40 % ein neuer Kämpfer mit passender Seltenheit
       const uniPool = UNI.filter(u => u.r === stage);
       if (uniPool.length && Math.random() < UNI_CHANCE) {
         pulls.push(uniData(uniPool[Math.floor(Math.random() * uniPool.length)]));
