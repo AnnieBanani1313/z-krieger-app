@@ -119,22 +119,128 @@
   }
   window.signatureExercise = signatureExercise;
 
-  const prevRender = renderWorkouts;
+  // ---------- Übungs-Pool pro Körperteil ----------
+  // Jeder Krieger bekommt daraus 7 Übungen pro Körperteil (+ seine Spezial-Übung = 8).
+  // n = Wiederholungen bzw. sec = Sekunden auf "Leicht"; Profi/Meister werden hochgerechnet.
+  const POOL = {
+    arms: [
+      { name: "Liegestütze", pose: "pushup", n: 10, tag: "Brust & Arme", tip: "Körper wie ein Brett spannen." },
+      { name: "Enge Liegestütze", pose: "pushup", n: 8, tag: "Trizeps", tip: "Hände unter den Schultern, Ellbogen nah am Körper." },
+      { name: "Breite Liegestütze", pose: "pushup", n: 8, tag: "Brust", tip: "Hände weiter als schulterbreit aufsetzen." },
+      { name: "Kurzhantel-Curls", pose: "dumbbellcurl", n: 12, tag: "Bizeps", tip: "Ellbogen bleiben am Körper, langsam ablassen." },
+      { name: "Hammer-Curls", pose: "dumbbellcurl", n: 12, tag: "Unterarme", tip: "Daumen zeigen nach oben, wie beim Hammer." },
+      { name: "Hantel-Schulterdrücken", pose: "dumbbellcurl", n: 10, tag: "Schultern", tip: "Hanteln gerade über den Kopf drücken." },
+      { name: "Seitheben mit Hanteln", pose: "dumbbellcurl", n: 10, tag: "Schultern", tip: "Arme seitlich bis Schulterhöhe heben, nicht höher." },
+      { name: "Dips am Stuhl", pose: "dips", n: 8, tag: "Trizeps", tip: "Po dicht am Stuhl absenken." },
+      { name: "Hantelbank-Drücken", pose: "benchpress", n: 10, tag: "Brust", tip: "Gewicht über der Brust hochdrücken!" },
+      { name: "Fliegende auf der Bank", pose: "benchpress", n: 10, tag: "Brust", tip: "Arme leicht gebeugt weit öffnen und wieder schließen." },
+      { name: "Schattenboxen", pose: "punch", sec: 20, tag: "Ki-Fäuste", tip: "Schnelle Schläge nach vorn!" },
+      { name: "Speed-Punches", pose: "punch", sec: 20, tag: "Schnelligkeit", tip: "So schnell wie möglich, Schultern locker." },
+      { name: "Arm-Kreisen", pose: "punch", sec: 30, tag: "Ausdauer", tip: "Arme seitlich ausstrecken, kleine Kreise ziehen." },
+      { name: "Plank mit Schulter-Tippen", pose: "plank", sec: 20, tag: "Stabilität", tip: "Abwechselnd mit einer Hand die andere Schulter tippen." }
+    ],
+    core: [
+      { name: "Plank", pose: "plank", sec: 20, tag: "Bauch-Schild", tip: "Bauch und Po fest anspannen!" },
+      { name: "Seitstütz (je Seite)", pose: "plank", sec: 15, tag: "seitlicher Bauch", tip: "Hüfte hoch, Körper bildet eine Linie." },
+      { name: "Crunches", pose: "situp", n: 12, tag: "Körpermitte", tip: "Schultern kontrolliert rollen." },
+      { name: "Sit-ups", pose: "situp", n: 10, tag: "Bauch", tip: "Füße am Boden, langsam zurückrollen." },
+      { name: "Fahrrad-Crunches", pose: "situp", n: 16, tag: "seitlicher Bauch", tip: "Ellbogen zum gegenüberliegenden Knie." },
+      { name: "Russian Twists", pose: "situp", n: 16, tag: "Drehkraft", tip: "Oberkörper leicht zurück, von links nach rechts drehen." },
+      { name: "Beinheben", pose: "legraise", n: 8, tag: "unterer Bauch", tip: "Beine gestreckt langsam heben und senken." },
+      { name: "Flatterbeine", pose: "legraise", sec: 20, tag: "unterer Bauch", tip: "Beine knapp über dem Boden abwechselnd auf und ab." },
+      { name: "Hollow Hold", pose: "legraise", sec: 15, tag: "Körperspannung", tip: "Rücken flach am Boden, Arme und Beine leicht anheben." },
+      { name: "Bergsteiger", pose: "plank", sec: 20, tag: "Ausdauer", tip: "Im Stütz die Knie abwechselnd schnell zur Brust ziehen." },
+      { name: "Toter Käfer", pose: "legraise", n: 10, tag: "Koordination", tip: "Gegenüberliegenden Arm und Bein langsam strecken." },
+      { name: "Plank mit Hüftheben", pose: "plank", n: 10, tag: "Bauch-Schild", tip: "Im Unterarmstütz den Po kurz nach oben schieben." },
+      { name: "Superman", pose: "plank", n: 10, tag: "Rücken", tip: "Auf dem Bauch liegend Arme und Beine kurz anheben." },
+      { name: "Knie zur Brust", pose: "situp", n: 12, tag: "Bauch", tip: "Sitzend zurücklehnen und die Knie heranziehen." }
+    ],
+    legs: [
+      { name: "Kniebeugen", pose: "squat", n: 15, tag: "Fester Stand", tip: "Po weit nach hinten schieben." },
+      { name: "Sumo-Kniebeugen", pose: "squat", n: 12, tag: "Innenseite", tip: "Füße weit auseinander, Zehen zeigen nach außen." },
+      { name: "Hantel-Kniebeugen", pose: "squat", n: 12, tag: "Schwerkraft", tip: "Hantel vor der Brust halten & tief beugen." },
+      { name: "Ausfallschritte", pose: "lunge", n: 10, tag: "Ausweichen", tip: "Großer Schritt nach vorn, hinteres Knie Richtung Boden." },
+      { name: "Seitliche Ausfallschritte", pose: "lunge", n: 10, tag: "Beweglichkeit", tip: "Zur Seite treten, das andere Bein bleibt gestreckt." },
+      { name: "Rückwärts-Ausfallschritte", pose: "lunge", n: 10, tag: "Gleichgewicht", tip: "Nach hinten treten, Oberkörper bleibt aufrecht." },
+      { name: "Wandsitzen", pose: "wallsit", sec: 25, tag: "Ausdauer", tip: "Knie im 90-Grad-Winkel." },
+      { name: "Hampelmänner", pose: "jump", sec: 25, tag: "Speed", tip: "Leichtfüßig auf den Fußballen." },
+      { name: "Strecksprünge", pose: "jump", n: 10, tag: "Sprungkraft", tip: "Tief gehen und gestreckt nach oben springen." },
+      { name: "Sprung-Kniebeugen", pose: "jump", n: 8, tag: "Raketen-Start", tip: "Explosiv abspringen, weich landen." },
+      { name: "Kniehebelauf", pose: "jump", sec: 20, tag: "Schnelligkeit", tip: "Auf der Stelle laufen, Knie hoch!" },
+      { name: "Wadenheben", pose: "jump", n: 20, tag: "Waden", tip: "Langsam auf die Zehenspitzen und wieder runter." },
+      { name: "Hüftheben", pose: "legraise", n: 12, tag: "Po & Beine", tip: "Auf dem Rücken liegen, Hüfte nach oben drücken." },
+      { name: "Step-ups auf eine Stufe", pose: "lunge", n: 10, tag: "Kraft", tip: "Abwechselnd mit einem Bein auf die Stufe steigen." }
+    ]
+  };
+  const BASE = {
+    easy:     { xp: 25, power: 450 },
+    advanced: { xp: 45, power: 950 },
+    master:   { xp: 80, power: 2200 }
+  };
+
+  // Gleichbleibender Zufall pro Krieger + Körperteil: jeder Krieger hat seine eigene Mischung
+  function seeded(seed) {
+    return () => {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function poolFor(charId, part) {
+    const pool = POOL[part] || POOL.arms;
+    const rnd = seeded(charId * 97 + ["arms", "core", "legs"].indexOf(part) * 13 + 7);
+    const idx = pool.map((_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    return idx.slice(0, 7).sort((a, b) => a - b).map(i => pool[i]);
+  }
+  function buildExercise(def, difficulty) {
+    const lv = LEVELS[difficulty] || LEVELS.easy;
+    const base = BASE[difficulty] || BASE.easy;
+    let pose = def.pose, title, sec;
+    if (def.sec) {
+      sec = Math.round((def.sec * lv.secMul) / 5) * 5;
+      title = `${sec} Sek. ${def.name}`;
+    } else {
+      title = `${Math.round(def.n * lv.repMul)}x ${def.name}`;
+      if (pose === "pushup" && difficulty === "easy") { pose = "kneepushup"; title += " (Knie)"; }
+    }
+    return { title, sub: `${lv.label} · ${def.tag}`, xp: base.xp, power: base.power, pose, sec, tip: def.tip };
+  }
+  // Alle 8 Übungen eines Kriegers für Körperteil + Schwierigkeit
+  function warriorExercises(charId, part, difficulty) {
+    const list = poolFor(charId, part).map(def => buildExercise(def, difficulty));
+    const sig = signatureExercise(charId, part, difficulty);
+    return sig ? [sig, ...list] : list;
+  }
+  window.warriorExercises = warriorExercises;
+
   renderWorkouts = function () {
-    prevRender();
+    const part = state.selectedPart || "arms";
+    const activePart = BODY_WORKOUTS[part] || BODY_WORKOUTS.arms;
+    document.getElementById("selected-part-title").textContent = activePart.label;
     const list = document.getElementById("workout-list");
-    const ex = signatureExercise(state.selectedChar, state.selectedPart || "arms", state.difficulty || "easy");
-    if (!list || !ex) return;
+    if (!list) return;
+    list.innerHTML = "";
     const charObj = CHARACTERS.find(c => c.id === state.selectedChar);
-    const btn = document.createElement("button");
-    btn.className = "workout-card sig-card";
-    if (charObj && charObj.color) btn.style.setProperty("--sig-col", charObj.color);
-    btn.innerHTML = `<span class="workout-ico">${icon(WORKOUT_ICONS[ex.pose] || "dumbbell")}</span>` +
-      `<div class="workout-text"><div class="sig-badge">★ SPEZIAL-TECHNIK</div>` +
-      `<div class="workout-title">${ex.title}</div><div class="workout-sub">${ex.sub}</div></div>` +
-      `<span class="xp-tag">+${ex.xp} XP</span>`;
-    btn.addEventListener("click", () => openExerciseModal(ex));
-    list.insertBefore(btn, list.firstChild);
+    warriorExercises(state.selectedChar, part, state.difficulty || "easy").forEach(ex => {
+      const btn = document.createElement("button");
+      btn.className = ex.isSignature ? "workout-card sig-card" : "workout-card";
+      if (ex.isSignature && charObj && charObj.color) btn.style.setProperty("--sig-col", charObj.color);
+      btn.innerHTML = `<span class="workout-ico">${icon(WORKOUT_ICONS[ex.pose] || "dumbbell")}</span>` +
+        `<div class="workout-text">${ex.isSignature ? `<div class="sig-badge">★ SPEZIAL-TECHNIK</div>` : ""}` +
+        `<div class="workout-title">${ex.title}</div><div class="workout-sub">${ex.sub}</div></div>` +
+        `<span class="xp-tag">+${ex.xp} XP</span>`;
+      btn.addEventListener("click", () => openExerciseModal(ex));
+      list.appendChild(btn);
+    });
+    // Aktive Kachel und Schwierigkeit markieren (wie in der ursprünglichen Funktion)
+    document.querySelectorAll(".body-hotspot").forEach(spot => spot.classList.toggle("active", spot.dataset.part === part));
+    document.querySelectorAll(".stat-box").forEach(box => box.classList.toggle("active-box", box.dataset.partBox === part));
+    document.querySelectorAll(".diff-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.diff === state.difficulty));
   };
 
   renderWorkouts();
