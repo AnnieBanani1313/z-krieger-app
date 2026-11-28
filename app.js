@@ -674,6 +674,35 @@ function getComicSVG(pose) {
 
 const _croppedCache = new Map();
 
+// Dauerhafter Speicher für fertig freigestellte Krieger-Bilder (IndexedDB):
+// beim ersten Mal wird gerechnet, danach erscheinen die Bilder sofort.
+// Nach Änderungen am Freistellen oder an den Bilddateien die Versionsnummer erhöhen.
+const IMG_CACHE_DB = "zk-bilder-v1";
+const _imgDb = new Promise(resolve => {
+  try {
+    const req = indexedDB.open(IMG_CACHE_DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("imgs");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  } catch (e) { resolve(null); }
+});
+function _idbGet(key) {
+  return _imgDb.then(db => new Promise(resolve => {
+    if (!db) return resolve(null);
+    try {
+      const r = db.transaction("imgs").objectStore("imgs").get(key);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  }));
+}
+function _idbPut(key, blob) {
+  _imgDb.then(db => {
+    if (!db) return;
+    try { db.transaction("imgs", "readwrite").objectStore("imgs").put(blob, key); } catch (e) {}
+  });
+}
+
 // Weiche Kanten für Leuchteffekte (Flammen, Blitze, Aura-Schimmer):
 // In Randnähe wird die Deckkraft daraus berechnet, wie stark ein Pixel vom Hintergrund abweicht
 // (schwarz: Helligkeit, weiß: Abstand zu Weiß), statt hart abzuschneiden.
@@ -696,10 +725,11 @@ function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false, keepSo
     const dp = dist[p];
     if (dp >= FEATHER) continue;
     const x = p % w;
-    const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < n - w ? p + w : -1];
-    for (const o of nb) {
-      if (o >= 0 && !bg[o] && !dist[o]) { dist[o] = dp + 1; q[tail++] = o; }
-    }
+    const nd = dp + 1;
+    if (x > 0 && !bg[p - 1] && !dist[p - 1]) { dist[p - 1] = nd; q[tail++] = p - 1; }
+    if (x < w - 1 && !bg[p + 1] && !dist[p + 1]) { dist[p + 1] = nd; q[tail++] = p + 1; }
+    if (p >= w && !bg[p - w] && !dist[p - w]) { dist[p - w] = nd; q[tail++] = p - w; }
+    if (p < n - w && !bg[p + w] && !dist[p + w]) { dist[p + w] = nd; q[tail++] = p + w; }
   }
   for (let p = 0; p < n; p++) {
     const dp = dist[p];
@@ -742,6 +772,7 @@ function removeEnclosedWhite(d, bg, w, h) {
   const seen = new Uint8Array(n);
   const comp = new Int32Array(n);
   const isPure = (p) => { const i = p * 4; return d[i] > 248 && d[i + 1] > 248 && d[i + 2] > 248; };
+  const ok = (o) => !seen[o] && !bg[o] && isPure(o);
   for (let s = 0; s < n; s++) {
     if (bg[s] || seen[s] || !isPure(s)) continue;
     let len = 0, head = 0;
@@ -749,10 +780,10 @@ function removeEnclosedWhite(d, bg, w, h) {
     while (head < len) {
       const p = comp[head++];
       const x = p % w;
-      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < n - w ? p + w : -1];
-      for (const o of nb) {
-        if (o >= 0 && !seen[o] && !bg[o] && isPure(o)) { seen[o] = 1; comp[len++] = o; }
-      }
+      if (x > 0 && ok(p - 1)) { seen[p - 1] = 1; comp[len++] = p - 1; }
+      if (x < w - 1 && ok(p + 1)) { seen[p + 1] = 1; comp[len++] = p + 1; }
+      if (p >= w && ok(p - w)) { seen[p - w] = 1; comp[len++] = p - w; }
+      if (p < n - w && ok(p + w)) { seen[p + w] = 1; comp[len++] = p + w; }
     }
     if (len >= MIN_AREA) {
       for (let k = 0; k < len; k++) { bg[comp[k]] = 1; d[comp[k] * 4 + 3] = 0; }
@@ -777,10 +808,13 @@ function cleanImageBg(imgEl, baseName) {
     ctx.drawImage(imgEl, 0, 0);
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
-    const r0 = d.at(0), g0 = d.at(1), b0 = d.at(2), a0 = d.at(3);
+    const r0 = d[0], g0 = d[1], b0 = d[2], a0 = d[3];
     // Schon freigestellte Bilder (transparente Ecke) haben oft weiße Säume vom Original-Hintergrund:
     // die behandeln wir wie weißen Hintergrund, mit der vorhandenen Transparenz als Startfläche.
-    let isTransparent = a0 < 20;
+    // Stufe 1 hat keine Flammen/Aura: dort nur normal ausschneiden, damit z. B. Köpfe am
+    // oberen Bildrand (Piccolo, Bojack, Jiren) nicht halb durchsichtig werden.
+    const hasAura = !/_s1$/.test(baseName);
+    let isTransparent = a0 < 20 && hasAura;
     if (isTransparent) {
       // Viel Weiß in der Figur selbst (z. B. weißer Gi): Bild lieber unverändert lassen
       let solid = 0, light = 0;
@@ -797,36 +831,37 @@ function cleanImageBg(imgEl, baseName) {
       const vis = new Uint8Array(w * h);
       const q = new Int32Array(w * h);
       let head = 0, tail = 0;
-      const push = (x, y) => {
-        if (x < 0 || x >= w || y < 0 || y >= h) return;
-        const p = y * w + x;
-        if (vis.at(p)) return;
+      const push = (p) => {
+        if (vis[p]) return;
         const i = p * 4;
         if (isTransparent) {
           if (d[i + 3] < 16) { vis[p] = 1; q[tail++] = p; return; }
           if (d[i + 3] < 200) return; // vorhandener weicher Glüh-Rand: nicht anfassen
         }
         if (isWhite) {
-          const mn = Math.min(d.at(i), d.at(i + 1), d.at(i + 2));
-          if (mn > 220) { vis.set(Array.of(1), p); q.set(Array.of(p), tail++); }
-          else if (mn > 190) { d.set(Array.of(Math.min(d.at(i + 3), (224 - mn) * 8)), i + 3); }
+          const mn = Math.min(d[i], d[i + 1], d[i + 2]);
+          if (mn > 220) { vis[p] = 1; q[tail++] = p; }
+          else if (mn > 190) { d[i + 3] = Math.min(d[i + 3], (224 - mn) * 8); }
         } else {
-          const mx = Math.max(d.at(i), d.at(i + 1), d.at(i + 2));
-          if (mx < 36) { vis.set(Array.of(1), p); q.set(Array.of(p), tail++); }
-          else if (mx < 62) { d.set(Array.of(Math.min(d.at(i + 3), (mx - 34) * 9)), i + 3); }
+          const mx = Math.max(d[i], d[i + 1], d[i + 2]);
+          if (mx < 36) { vis[p] = 1; q[tail++] = p; }
+          else if (mx < 62) { d[i + 3] = Math.min(d[i + 3], (mx - 34) * 9); }
         }
       };
-      for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
-      for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
       while (head < tail) {
-        const p = q.at(head++);
-        d.set(Array.of(0), p * 4 + 3);
-        const x = p % w, y = (p - x) / w;
-        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+        const p = q[head++];
+        d[p * 4 + 3] = 0;
+        const x = p % w;
+        if (x < w - 1) push(p + 1);
+        if (x > 0) push(p - 1);
+        if (p < (h - 1) * w) push(p + w);
+        if (p >= w) push(p - w);
       }
       // Helle (weiße) Auren erkennen: dort keine weißen Flächen entfernen, nur weich auslaufen lassen
       let lightAura = false;
-      if (isWhite) {
+      if (isWhite && hasAura) {
         let fg = 0, light = 0;
         for (let p = 0; p < w * h; p++) {
           if (vis[p]) continue;
@@ -837,13 +872,13 @@ function cleanImageBg(imgEl, baseName) {
         lightAura = fg > 0 && light / fg > 0.12;
         if (!lightAura) removeEnclosedWhite(d, vis, w, h);
       }
-      softenGlowEdges(d, vis, w, h, isWhite, lightAura, isTransparent);
+      if (hasAura) softenGlowEdges(d, vis, w, h, isWhite, lightAura, isTransparent);
       ctx.putImageData(img, 0, 0);
     }
     let minX = w, minY = h, maxX = 0, maxY = 0;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        if (d.at((y * w + x) * 4 + 3) > 20) {
+        if (d[(y * w + x) * 4 + 3] > 20) {
           if (x < minX) minX = x; if (x > maxX) maxX = x;
           if (y < minY) minY = y; if (y > maxY) maxY = y;
         }
@@ -856,6 +891,7 @@ function cleanImageBg(imgEl, baseName) {
       cropCv.getContext("2d").drawImage(cv, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
       const dataUrl = cropCv.toDataURL("image/png");
       _croppedCache.set(baseName, dataUrl);
+      if (cropCv.toBlob) cropCv.toBlob(blob => { if (blob) _idbPut(baseName, blob); }, "image/png");
       imgEl.dataset.cleaned = baseName;
       imgEl.classList.add("clean-alpha");
       imgEl.src = dataUrl;
@@ -863,7 +899,7 @@ function cleanImageBg(imgEl, baseName) {
   } catch (e) {}
 }
 
-function loadSmartImage(imgEl, baseName, onFail, onSuccess) {
+function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
   if (!imgEl) return;
   imgEl.dataset.targetBase = baseName;
   if (_croppedCache.has(baseName)) {
@@ -878,6 +914,15 @@ function loadSmartImage(imgEl, baseName, onFail, onSuccess) {
   imgEl.style.display = "none";
   imgEl.classList.remove("clean-alpha");
   imgEl.dataset.cleaned = "";
+  // Krieger-Bild schon einmal freigestellt? Dann aus dem Speicher holen statt neu zu rechnen.
+  if (baseName.startsWith("c") && !skipStore) {
+    _idbGet(baseName).then(blob => {
+      if (imgEl.dataset.targetBase !== baseName) return;
+      if (blob && !_croppedCache.has(baseName)) _croppedCache.set(baseName, URL.createObjectURL(blob));
+      loadSmartImage(imgEl, baseName, onFail, onSuccess, true);
+    });
+    return;
+  }
   imgEl.onload = () => {
     if (imgEl.dataset.targetBase !== baseName) return;
     if (baseName.startsWith("c") && imgEl.dataset.cleaned !== baseName) cleanImageBg(imgEl, baseName);
