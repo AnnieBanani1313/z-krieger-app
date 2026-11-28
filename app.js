@@ -674,10 +674,11 @@ function getComicSVG(pose) {
 
 const _croppedCache = new Map();
 
-// Weiche Kanten für Leuchteffekte (Flammen, Blitze) auf schwarzem Hintergrund:
-// In Randnähe wird die Deckkraft aus der Helligkeit berechnet ("Unscreen"), statt hart abzuschneiden.
-// Weiter innen bleibt der Krieger voll deckend, damit dunkle Anzüge nicht durchscheinen.
-function softenGlowEdges(d, bg, w, h) {
+// Weiche Kanten für Leuchteffekte (Flammen, Blitze, Aura-Schimmer):
+// In Randnähe wird die Deckkraft daraus berechnet, wie stark ein Pixel vom Hintergrund abweicht
+// (schwarz: Helligkeit, weiß: Abstand zu Weiß), statt hart abzuschneiden.
+// Weiter innen bleibt der Krieger voll deckend, damit Anzüge und Gesichter nicht durchscheinen.
+function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false) {
   const n = w * h;
   const FEATHER = Math.max(6, Math.round(Math.max(w, h) * 0.03));
   const dist = new Uint16Array(n);
@@ -704,14 +705,57 @@ function softenGlowEdges(d, bg, w, h) {
     const dp = dist[p];
     if (!dp) continue;
     const i = p * 4;
+    const ramp = Math.pow(dp / FEATHER, 2);
+    if (onWhite) {
+      // Pixel = Farbe über Weiß gemischt -> Farbe und Deckkraft zurückrechnen
+      const mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      // Faktor 4: helle Farben (Pastell, weiße Auren) bleiben kräftig, nur fast-weißer Schimmer wird durchsichtig
+      const dev = 255 - mn;
+      const a = Math.max(Math.min(1, (dev / 255) * 4), ramp);
+      if (a >= 1) continue;
+      const inv = 1 / Math.max(a, 0.01);
+      d[i] = Math.max(0, 255 - (255 - d[i]) * inv);
+      d[i + 1] = Math.max(0, 255 - (255 - d[i + 1]) * inv);
+      d[i + 2] = Math.max(0, 255 - (255 - d[i + 2]) * inv);
+      // fast weiße Reste (eingeschlossener Hintergrund) weich ausblenden statt grauem Dunst
+      const fade = (ramp >= 1 || lightAura) ? 1 : Math.min(1, Math.max(0, (dev - 22) / 20));
+      d[i + 3] = Math.round(Math.max(a * fade, ramp) * 255);
+      continue;
+    }
     const mx = Math.max(d[i], d[i + 1], d[i + 2]);
-    const a = Math.max(mx / 255, Math.pow(dp / FEATHER, 2));
+    const a = Math.max(mx / 255, ramp);
     if (a >= 1) continue;
     const inv = 1 / Math.max(a, 0.01);
     d[i] = Math.min(255, d[i] * inv);
     d[i + 1] = Math.min(255, d[i + 1] * inv);
     d[i + 2] = Math.min(255, d[i + 2] * inv);
     d[i + 3] = Math.round(a * 255);
+  }
+}
+
+// Weißer Hintergrund, der ganz von Flammen umschlossen ist (Löcher in der Aura):
+// größere rein weiße Flächen ebenfalls als Hintergrund markieren. Kleine Glanzlichter bleiben.
+function removeEnclosedWhite(d, bg, w, h) {
+  const n = w * h;
+  const MIN_AREA = Math.round(n * 0.0015);
+  const seen = new Uint8Array(n);
+  const comp = new Int32Array(n);
+  const isPure = (p) => { const i = p * 4; return d[i] > 248 && d[i + 1] > 248 && d[i + 2] > 248; };
+  for (let s = 0; s < n; s++) {
+    if (bg[s] || seen[s] || !isPure(s)) continue;
+    let len = 0, head = 0;
+    seen[s] = 1; comp[len++] = s;
+    while (head < len) {
+      const p = comp[head++];
+      const x = p % w;
+      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < n - w ? p + w : -1];
+      for (const o of nb) {
+        if (o >= 0 && !seen[o] && !bg[o] && isPure(o)) { seen[o] = 1; comp[len++] = o; }
+      }
+    }
+    if (len >= MIN_AREA) {
+      for (let k = 0; k < len; k++) { bg[comp[k]] = 1; d[comp[k] * 4 + 3] = 0; }
+    }
   }
 }
 
@@ -762,7 +806,20 @@ function cleanImageBg(imgEl, baseName) {
         const x = p % w, y = (p - x) / w;
         push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
       }
-      if (isBlack) softenGlowEdges(d, vis, w, h);
+      // Helle (weiße) Auren erkennen: dort keine weißen Flächen entfernen, nur weich auslaufen lassen
+      let lightAura = false;
+      if (isWhite) {
+        let fg = 0, light = 0;
+        for (let p = 0; p < w * h; p++) {
+          if (vis[p]) continue;
+          fg++;
+          const i = p * 4;
+          if (Math.min(d[i], d[i + 1], d[i + 2]) > 200) light++;
+        }
+        lightAura = fg > 0 && light / fg > 0.12;
+        if (!lightAura) removeEnclosedWhite(d, vis, w, h);
+      }
+      softenGlowEdges(d, vis, w, h, isWhite, lightAura);
       ctx.putImageData(img, 0, 0);
     }
     let minX = w, minY = h, maxX = 0, maxY = 0;
