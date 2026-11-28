@@ -1134,10 +1134,9 @@ function openExerciseModal(ex) {
   const imgEl = document.getElementById("ex-comic-img");
   const svgEl = document.getElementById("ex-comic-svg");
   svgEl.innerHTML = getComicSVG(ex.pose || "punch");
-  // Bei "Bewegung reduzieren" die Animation in der Startpose anhalten
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    svgEl.querySelector("svg")?.pauseAnimations();
-  }
+  // Die Comic-Figur zeigt, wie die Übung geht: sie läuft deshalb immer, auch wenn das Handy
+  // "Animationen entfernen" meldet (sonst steht sie z. B. auf manchen Pixel-Handys still).
+  svgEl.querySelector("svg")?.unpauseAnimations?.();
   svgEl.style.display = "grid";
   loadSmartImage(imgEl, `ex_${ex.pose || "punch"}`, () => { svgEl.style.display = "grid"; }, () => { svgEl.style.display = "none"; });
 
