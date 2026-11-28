@@ -289,16 +289,16 @@
 .zk-uni-note { margin: -6px 2px 0; color: var(--ink-3); font-size: 0.82rem; font-weight: 600; }
 .zk-uni-set .zk-set-name { color: #ffcf6e; }
 
-/* Gezeichnetes Wappen, solange kein Bild u_<id>.png da ist */
+/* Geheimnis-Silhouette, solange kein Bild u_<id>.png da ist */
 .zk-card.uni .zk-art-fb { display: grid; place-items: center; width: 92%; height: 100%; font-size: 0; }
-.zk-crest { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 3cqw color-mix(in srgb, var(--c) 60%, transparent)); }
-.zk-crest-rays path { fill: color-mix(in srgb, var(--c) 30%, transparent); }
-.zk-crest-shield { fill: color-mix(in srgb, var(--c) 55%, #000); stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }
-.zk-crest-inner { fill: var(--c); stroke: color-mix(in srgb, var(--c) 40%, #000); stroke-width: 1.5; }
-.zk-crest-shine { fill: #fff; opacity: 0.35; }
-.zk-crest-ini {
-  font-family: 'Anton', sans-serif; text-anchor: middle; letter-spacing: 1px;
-  fill: #fff; stroke: color-mix(in srgb, var(--c) 35%, #000); stroke-width: 2.4; paint-order: stroke;
+.zk-crest { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 3cqw color-mix(in srgb, var(--c) 55%, transparent)); }
+.zk-sil-aura { fill: color-mix(in srgb, var(--c) 45%, transparent); }
+.zk-sil-aura2 { fill: color-mix(in srgb, var(--c) 75%, #fff); opacity: 0.55; }
+.zk-sil-body { fill: #0c0c12; stroke: color-mix(in srgb, var(--c) 60%, #fff); stroke-width: 1.2; stroke-linejoin: round; }
+.zk-sil-q {
+  font-family: 'Anton', sans-serif; text-anchor: middle;
+  fill: color-mix(in srgb, var(--c) 70%, #fff);
+  stroke: #0c0c12; stroke-width: 1.5; paint-order: stroke;
 }
 .zk-crest-mark { text-anchor: middle; fill: #fff; opacity: 0.85; }
 

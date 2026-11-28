@@ -85,18 +85,27 @@
     return cardData(cid, st);
   }
 
-  // Gezeichnetes Wappen für Karten ohne eigenes Bild
+  // Geheimnis-Silhouette für Karten ohne eigenes Bild: eine allgemeine Kämpfer-Gestalt
+  // (keine bestimmte Figur) mit Aura in der Farbe der Figur und einem großen "?".
   function crestHTML(d) {
-    const words = d.c.name.replace(/[^A-ZÄÖÜ0-9 -]/g, "").split(/[\s]+/).filter(Boolean);
-    const num = d.c.name.match(/^C-(\d+)/);
-    const ini = num ? num[1] : (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 1));
+    const flames = [
+      "M50 4 C58 18 66 22 70 34 C76 26 80 20 80 12 C90 30 92 48 86 64 C94 60 98 54 98 46 C102 72 92 96 72 110 L28 110 C8 96 -2 72 2 46 C2 54 6 60 14 64 C8 48 10 30 20 12 C20 20 24 26 30 34 C34 22 42 18 50 4Z"
+    ];
     return `<svg class="zk-crest" viewBox="0 0 100 120" aria-hidden="true">
-      <g class="zk-crest-rays">${Array.from({ length: 12 }, (_, k) => `<path d="M50 58 L${50 + 60 * Math.cos(k * Math.PI / 6 - 0.13)} ${58 + 60 * Math.sin(k * Math.PI / 6 - 0.13)} L${50 + 60 * Math.cos(k * Math.PI / 6 + 0.13)} ${58 + 60 * Math.sin(k * Math.PI / 6 + 0.13)}Z"/>`).join("")}</g>
-      <path class="zk-crest-shield" d="M50 8 L88 22 L84 70 Q78 96 50 112 Q22 96 16 70 L12 22 Z"/>
-      <path class="zk-crest-inner" d="M50 17 L79 28 L76 68 Q71 89 50 102 Q29 89 24 68 L21 28 Z"/>
-      <ellipse class="zk-crest-shine" cx="38" cy="34" rx="16" ry="7" transform="rotate(-24 38 34)"/>
-      <text class="zk-crest-ini" x="50" y="${ini.length > 1 ? 72 : 76}" font-size="${ini.length > 1 ? 34 : 46}">${ini}</text>
-      <text class="zk-crest-mark" x="50" y="97" font-size="13">${d.group ? d.group.mark : "★"}</text>
+      <path class="zk-sil-aura" d="${flames[0]}"/>
+      <path class="zk-sil-aura2" d="${flames[0]}" transform="translate(50 64) scale(0.78) translate(-50 -64)"/>
+      <g class="zk-sil-body">
+        <circle cx="50" cy="30" r="10"/>
+        <path d="M37 44 Q50 38 63 44 L66 70 Q50 76 34 70 Z"/>
+        <path d="M38 46 L24 58 L30 66 L41 56 Z"/>
+        <path d="M62 46 L76 58 L70 66 L59 56 Z"/>
+        <circle cx="28" cy="64" r="5"/>
+        <circle cx="72" cy="64" r="5"/>
+        <path d="M36 70 L28 98 L20 106 L32 107 L44 76 Z"/>
+        <path d="M64 70 L72 98 L80 106 L68 107 L56 76 Z"/>
+      </g>
+      <text class="zk-sil-q" x="50" y="68" font-size="30">?</text>
+      <text class="zk-crest-mark" x="50" y="118" font-size="10">${d.group ? d.group.mark : "★"}</text>
     </svg>`;
   }
 
