@@ -791,23 +791,9 @@ function removeEnclosedWhite(d, bg, w, h) {
   }
 }
 
-function cleanImageBg(imgEl, baseName) {
-  try {
-    if (_croppedCache.has(baseName)) {
-      imgEl.dataset.cleaned = baseName;
-      imgEl.classList.add("clean-alpha");
-      imgEl.src = _croppedCache.get(baseName);
-      return;
-    }
-    const w = imgEl.naturalWidth;
-    const h = imgEl.naturalHeight;
-    if (!w || !h) return;
-    const cv = document.createElement("canvas");
-    cv.width = w; cv.height = h;
-    const ctx = cv.getContext("2d");
-    ctx.drawImage(imgEl, 0, 0);
-    const img = ctx.getImageData(0, 0, w, h);
-    const d = img.data;
+// Reiner Rechenteil des Freistellens (läuft im Web Worker, notfalls im Hauptstrang).
+// Verändert die Pixel in d und gibt den Zuschnitt [minX, minY, maxX, maxY] zurück, oder null.
+function cleanPixels(d, w, h, baseName) {
     const r0 = d[0], g0 = d[1], b0 = d[2], a0 = d[3];
     // Schon freigestellte Bilder (transparente Ecke) haben oft weiße Säume vom Original-Hintergrund:
     // die behandeln wir wie weißen Hintergrund, mit der vorhandenen Transparenz als Startfläche.
@@ -873,7 +859,6 @@ function cleanImageBg(imgEl, baseName) {
         if (!lightAura) removeEnclosedWhite(d, vis, w, h);
       }
       if (hasAura) softenGlowEdges(d, vis, w, h, isWhite, lightAura, isTransparent);
-      ctx.putImageData(img, 0, 0);
     }
     let minX = w, minY = h, maxX = 0, maxY = 0;
     for (let y = 0; y < h; y++) {
@@ -884,19 +869,118 @@ function cleanImageBg(imgEl, baseName) {
         }
       }
     }
-    if (maxX > minX && maxY > minY) {
-      const cropW = maxX - minX + 1, cropH = maxY - minY + 1;
-      const cropCv = document.createElement("canvas");
-      cropCv.width = cropW; cropCv.height = cropH;
-      cropCv.getContext("2d").drawImage(cv, minX, minY, cropW, cropH, 0, 0, cropW, cropH);
-      const dataUrl = cropCv.toDataURL("image/png");
-      _croppedCache.set(baseName, dataUrl);
-      if (cropCv.toBlob) cropCv.toBlob(blob => { if (blob) _idbPut(baseName, blob); }, "image/png");
-      imgEl.dataset.cleaned = baseName;
-      imgEl.classList.add("clean-alpha");
-      imgEl.src = dataUrl;
+    return (maxX > minX && maxY > minY) ? [minX, minY, maxX, maxY] : null;
+}
+
+// Web Worker fürs Freistellen: rechnet neben der App her, damit Animationen
+// (z. B. die Comic-Figuren im Training) auf dem Handy nicht einfrieren.
+let _cleanWorker = null;
+const _cleanJobs = new Map();
+let _cleanJobId = 0;
+function _getCleanWorker() {
+  if (_cleanWorker !== null) return _cleanWorker;
+  try {
+    if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined" || typeof createImageBitmap === "undefined") throw new Error("kein Worker");
+    const src = [softenGlowEdges, removeEnclosedWhite, cleanPixels].map(f => f.toString()).join("\n") + `
+self.onmessage = async (e) => {
+  const { id, bmp, baseName } = e.data;
+  try {
+    const w = bmp.width, h = bmp.height;
+    const cv = new OffscreenCanvas(w, h);
+    const ctx = cv.getContext("2d");
+    ctx.drawImage(bmp, 0, 0);
+    if (bmp.close) bmp.close();
+    const img = ctx.getImageData(0, 0, w, h);
+    const box = cleanPixels(img.data, w, h, baseName);
+    if (!box) { self.postMessage({ id, blob: null }); return; }
+    ctx.putImageData(img, 0, 0);
+    const cw = box[2] - box[0] + 1, ch = box[3] - box[1] + 1;
+    const out = new OffscreenCanvas(cw, ch);
+    out.getContext("2d").drawImage(cv, box[0], box[1], cw, ch, 0, 0, cw, ch);
+    self.postMessage({ id, blob: await out.convertToBlob({ type: "image/png" }) });
+  } catch (err) { self.postMessage({ id, blob: null, error: String(err) }); }
+};`;
+    const worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    worker.onmessage = (e) => {
+      const done = _cleanJobs.get(e.data.id);
+      if (done) { _cleanJobs.delete(e.data.id); done(e.data); }
+    };
+    worker.onerror = () => {
+      _cleanWorker = false;
+      _cleanJobs.forEach(done => done({ blob: null, error: "worker" }));
+      _cleanJobs.clear();
+    };
+    _cleanWorker = worker;
+  } catch (e) { _cleanWorker = false; }
+  return _cleanWorker;
+}
+
+// Ersatzweg ohne Worker (ältere Browser): gleiche Rechnung im Hauptstrang
+function _cleanOnMain(imgEl, baseName) {
+  return new Promise(resolve => {
+    try {
+      const w = imgEl.naturalWidth, h = imgEl.naturalHeight;
+      if (!w || !h) return resolve(null);
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(imgEl, 0, 0);
+      const img = ctx.getImageData(0, 0, w, h);
+      const box = cleanPixels(img.data, w, h, baseName);
+      if (!box) return resolve(null);
+      ctx.putImageData(img, 0, 0);
+      const cw = box[2] - box[0] + 1, ch = box[3] - box[1] + 1;
+      const out = document.createElement("canvas");
+      out.width = cw; out.height = ch;
+      out.getContext("2d").drawImage(cv, box[0], box[1], cw, ch, 0, 0, cw, ch);
+      out.toBlob(blob => resolve(blob), "image/png");
+    } catch (e) { resolve(null); }
+  });
+}
+
+const _cleanPending = new Map();
+function _cleanToBlob(imgEl, baseName) {
+  if (_cleanPending.has(baseName)) return _cleanPending.get(baseName);
+  const job = (async () => {
+    const worker = _getCleanWorker();
+    if (worker) {
+      try {
+        const bmp = await createImageBitmap(imgEl);
+        const res = await new Promise(resolve => {
+          const id = ++_cleanJobId;
+          _cleanJobs.set(id, resolve);
+          worker.postMessage({ id, bmp, baseName }, [bmp]);
+        });
+        if (!res.error) return res.blob;
+      } catch (e) {}
     }
-  } catch (e) {}
+    return _cleanOnMain(imgEl, baseName);
+  })();
+  _cleanPending.set(baseName, job);
+  job.finally(() => _cleanPending.delete(baseName));
+  return job;
+}
+
+// Stellt ein geladenes Krieger-Bild frei (asynchron) und setzt danach das fertige Bild ein.
+function cleanImageBg(imgEl, baseName) {
+  if (_croppedCache.has(baseName)) {
+    imgEl.dataset.cleaned = baseName;
+    imgEl.classList.add("clean-alpha");
+    imgEl.src = _croppedCache.get(baseName);
+    return Promise.resolve();
+  }
+  return _cleanToBlob(imgEl, baseName).then(blob => {
+    if (blob && !_croppedCache.has(baseName)) {
+      _croppedCache.set(baseName, URL.createObjectURL(blob));
+      _idbPut(baseName, blob);
+    }
+    if (imgEl.dataset.targetBase !== baseName) return;
+    imgEl.dataset.cleaned = baseName;
+    if (_croppedCache.has(baseName)) {
+      imgEl.classList.add("clean-alpha");
+      imgEl.src = _croppedCache.get(baseName);
+    }
+  });
 }
 
 function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
@@ -925,7 +1009,15 @@ function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
   }
   imgEl.onload = () => {
     if (imgEl.dataset.targetBase !== baseName) return;
-    if (baseName.startsWith("c") && imgEl.dataset.cleaned !== baseName) cleanImageBg(imgEl, baseName);
+    if (baseName.startsWith("c") && imgEl.dataset.cleaned !== baseName) {
+      // Bild bleibt versteckt, bis es freigestellt ist; danach feuert onload erneut
+      cleanImageBg(imgEl, baseName).then(() => {
+        if (imgEl.dataset.targetBase !== baseName || imgEl.classList.contains("clean-alpha")) return;
+        imgEl.style.display = "block"; // ließ sich nicht freistellen: Original zeigen
+        if (onSuccess) onSuccess();
+      });
+      return;
+    }
     imgEl.style.display = "block";
     if (onSuccess) onSuccess();
   };
