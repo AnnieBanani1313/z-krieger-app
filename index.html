@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="cards.css" />
   <link rel="stylesheet" href="signature-workouts.css" />
+  <link rel="stylesheet" href="dragonballs.css" />
+  <link rel="stylesheet" href="start-screen.css" />
 </head>
 <body>
 
@@ -48,23 +50,37 @@
   </svg>
 
   <!-- SCREEN 1: INTRO -->
-  <section id="intro-screen" class="poster-screen">
-    <div class="poster-hero-top">
+  <!-- Aufbau/Logik des Startbildschirms: start-screen.css / start-screen.js -->
+  <section id="intro-screen" class="poster-screen st-screen">
+    <div class="st-bg" aria-hidden="true">
+      <div class="st-rays"></div>
+      <div class="st-glow"></div>
+      <div id="st-particles" class="st-particles"></div>
+      <div class="st-flash"></div>
+    </div>
+
+    <header class="st-top">
       <span class="intro-kicker">SAIYAJIN FITNESS ARENA</span>
-      <h1 class="tall-orange-title">Z-KRIEGER<br>TRAINING</h1>
+      <h1 class="st-title">
+        <span class="st-title-main">Z-KRIEGER</span>
+        <span class="st-title-sub">TRAINING</span>
+      </h1>
+    </header>
+
+    <div id="st-stage" class="st-stage">
+      <div class="st-aura"></div>
+      <div class="st-ground"></div>
+      <img id="intro-hero-img" class="st-hero" alt="Z-Krieger" />
+      <div id="st-scouter" class="st-scouter"><small>KAMPFKRAFT</small><b id="st-power">0</b></div>
+      <div id="st-balls" class="st-balls"></div>
     </div>
 
-    <div class="intro-artwork-wrap">
-      <img id="intro-hero-img" class="intro-artwork-img" alt="Z-Krieger" />
-      <div class="intro-fade-bottom"></div>
-    </div>
-
-    <div class="intro-bottom-block">
-      <h2 class="poster-subheadline">ENTFESSLE DEIN KI</h2>
-      <p class="poster-copy center">
-        Trainiere deinen eigenen Krieger, schalte neue Verwandlungen frei und besiege mächtige Bosse!
-      </p>
-      <button id="enter-app-btn" class="tall-orange-btn">TRAINING STARTEN</button>
+    <div class="st-bottom">
+      <div id="st-name" class="st-name"></div>
+      <div id="st-stats" class="st-stats"></div>
+      <button id="st-mission" class="st-mission"></button>
+      <button id="st-go-btn" class="st-go"><span id="st-go-label">TRAINING STARTEN</span></button>
+      <button id="enter-app-btn" class="st-switch">Krieger wechseln</button>
     </div>
   </section>
 
@@ -263,6 +279,8 @@
   <script src="cards.js"></script>
   <script src="real-cards.js"></script>
   <script src="signature-workouts.js"></script>
+  <script src="dragonballs.js"></script>
+  <script src="start-screen.js"></script>
 </body>
   </html>
   
