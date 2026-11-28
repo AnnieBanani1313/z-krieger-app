@@ -84,6 +84,7 @@
     const c = hero();
     const fresh = isNew();
     screen.classList.toggle("is-new", fresh);
+    screen.classList.toggle("own-aura", !fresh && (state.selectedStage || 1) >= 2);
     screen.style.setProperty("--hero", fresh ? "#ffb703" : (c.color || "#ffb703"));
 
     const base = fresh ? "intro_bg" : `c${c.id}_s${state.selectedStage || 1}`;

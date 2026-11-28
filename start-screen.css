@@ -18,6 +18,19 @@
   mask-image: radial-gradient(circle, black 8%, transparent 48%);
   animation: st-spin 50s linear infinite;
 }
+/* Ab Stufe 2 bringt das Bild eine eigene Aura mit: Mitte dunkel lassen,
+   damit der Leuchtschein des Bildes weich in den Hintergrund übergeht. */
+.st-screen.own-aura .st-rays {
+  -webkit-mask-image: radial-gradient(circle, transparent 17%, black 30%, transparent 50%);
+  mask-image: radial-gradient(circle, transparent 17%, black 30%, transparent 50%);
+}
+.st-screen.own-aura .st-glow {
+  background:
+    radial-gradient(ellipse 40% 34% at 50% 50%, #060608 0%, rgba(6, 6, 8, 0.85) 55%, transparent 100%),
+    radial-gradient(ellipse 120% 40% at 50% 100%, color-mix(in srgb, var(--hero) 22%, transparent) 0%, transparent 70%);
+}
+.st-screen.own-aura .st-aura { display: none; }
+.st-screen.own-aura .st-hero { filter: none; }
 @keyframes st-spin { to { transform: rotate(360deg); } }
 .st-glow {
   position: absolute; inset: 0;

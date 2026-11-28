@@ -674,6 +674,47 @@ function getComicSVG(pose) {
 
 const _croppedCache = new Map();
 
+// Weiche Kanten für Leuchteffekte (Flammen, Blitze) auf schwarzem Hintergrund:
+// In Randnähe wird die Deckkraft aus der Helligkeit berechnet ("Unscreen"), statt hart abzuschneiden.
+// Weiter innen bleibt der Krieger voll deckend, damit dunkle Anzüge nicht durchscheinen.
+function softenGlowEdges(d, bg, w, h) {
+  const n = w * h;
+  const FEATHER = Math.max(6, Math.round(Math.max(w, h) * 0.03));
+  const dist = new Uint16Array(n);
+  const q = new Int32Array(n);
+  let head = 0, tail = 0;
+  for (let p = 0; p < n; p++) {
+    if (bg[p]) continue;
+    const x = p % w;
+    if ((x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (p >= w && bg[p - w]) || (p < n - w && bg[p + w])) {
+      dist[p] = 1; q[tail++] = p;
+    }
+  }
+  while (head < tail) {
+    const p = q[head++];
+    const dp = dist[p];
+    if (dp >= FEATHER) continue;
+    const x = p % w;
+    const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < n - w ? p + w : -1];
+    for (const o of nb) {
+      if (o >= 0 && !bg[o] && !dist[o]) { dist[o] = dp + 1; q[tail++] = o; }
+    }
+  }
+  for (let p = 0; p < n; p++) {
+    const dp = dist[p];
+    if (!dp) continue;
+    const i = p * 4;
+    const mx = Math.max(d[i], d[i + 1], d[i + 2]);
+    const a = Math.max(mx / 255, Math.pow(dp / FEATHER, 2));
+    if (a >= 1) continue;
+    const inv = 1 / Math.max(a, 0.01);
+    d[i] = Math.min(255, d[i] * inv);
+    d[i + 1] = Math.min(255, d[i + 1] * inv);
+    d[i + 2] = Math.min(255, d[i + 2] * inv);
+    d[i + 3] = Math.round(a * 255);
+  }
+}
+
 function cleanImageBg(imgEl, baseName) {
   try {
     if (_croppedCache.has(baseName)) {
@@ -721,6 +762,7 @@ function cleanImageBg(imgEl, baseName) {
         const x = p % w, y = (p - x) / w;
         push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
       }
+      if (isBlack) softenGlowEdges(d, vis, w, h);
       ctx.putImageData(img, 0, 0);
     }
     let minX = w, minY = h, maxX = 0, maxY = 0;
