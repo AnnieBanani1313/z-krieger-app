@@ -679,16 +679,24 @@ const _croppedCache = new Map();
 // Nach Änderungen am Freistellen oder an den Bilddateien die Versionsnummer erhöhen.
 const IMG_CACHE_DB = "zk-bilder-v1";
 const _imgDb = new Promise(resolve => {
+  // Antwortet der Speicher nicht (blockiert/kaputt), ohne ihn weitermachen
+  setTimeout(() => resolve(null), 2000);
   try {
     const req = indexedDB.open(IMG_CACHE_DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore("imgs");
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror = () => resolve(null);
+    req.onblocked = () => resolve(null);
   } catch (e) { resolve(null); }
 });
 function _idbGet(key) {
   return _imgDb.then(db => new Promise(resolve => {
     if (!db) return resolve(null);
+    setTimeout(() => resolve(null), 1500);
     try {
       const r = db.transaction("imgs").objectStore("imgs").get(key);
       r.onsuccess = () => resolve(r.result || null);
@@ -999,7 +1007,9 @@ function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
   imgEl.classList.remove("clean-alpha");
   imgEl.dataset.cleaned = "";
   // Krieger-Bild schon einmal freigestellt? Dann aus dem Speicher holen statt neu zu rechnen.
-  if (baseName.startsWith("c") && !skipStore) {
+  // Krieger (c…) und nachgelieferte Universum-Bilder (u_…) werden freigestellt
+  const cleanable = /^(c\d|u_)/.test(baseName);
+  if (cleanable && !skipStore) {
     _idbGet(baseName).then(blob => {
       if (imgEl.dataset.targetBase !== baseName) return;
       if (blob && !_croppedCache.has(baseName)) _croppedCache.set(baseName, URL.createObjectURL(blob));
@@ -1009,7 +1019,7 @@ function loadSmartImage(imgEl, baseName, onFail, onSuccess, skipStore) {
   }
   imgEl.onload = () => {
     if (imgEl.dataset.targetBase !== baseName) return;
-    if (baseName.startsWith("c") && imgEl.dataset.cleaned !== baseName) {
+    if (cleanable && imgEl.dataset.cleaned !== baseName) {
       // Bild bleibt versteckt, bis es freigestellt ist; danach feuert onload erneut
       cleanImageBg(imgEl, baseName).then(() => {
         if (imgEl.dataset.targetBase !== baseName || imgEl.classList.contains("clean-alpha")) return;

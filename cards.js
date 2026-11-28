@@ -19,7 +19,13 @@
     { stage: 5, code: "SCR", name: "SECRET RARE",  weight: 2,  col: "#ffd166" }
   ];
   const STAGE_TAGS = ["ERWACHEN", "KAMPFGEIST", "VERWANDLUNG", "GRENZENLOS", "LEGENDE"];
-  const TOTAL = CHARACTERS.length * RARITIES.length;
+  // Weitere Figuren aus dem Dragonball-Universum (universe-data.js): je 1 Karte
+  const UNI = typeof UNIVERSE !== "undefined" ? UNIVERSE : [];
+  const UNI_GROUPS = typeof UNIVERSE_GROUPS !== "undefined" ? UNIVERSE_GROUPS : [];
+  const UNI_CHANCE = 0.4;              // Anteil Universum-Karten in einem Booster
+  const TOTAL = CHARACTERS.length * RARITIES.length + UNI.length;
+  window.ZK_CARD_TOTAL = TOTAL;
+  const missingImg = new Set();        // Bilder, die es (noch) nicht gibt: nicht ständig neu anfragen
 
   const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   const keyOf = (charId, stage) => `${charId}_${stage}`;
@@ -28,6 +34,7 @@
     if (!state.cards || typeof state.cards !== "object") state.cards = {};
     if (!state.cardPacks || typeof state.cardPacks !== "object") state.cardPacks = { std: 0, gold: 0 };
     if (typeof state.cardShards !== "number") state.cardShards = 0;
+    if (!Array.isArray(state.cardGroupsDone)) state.cardGroupsDone = [];
     if (!state.cardTrack) {
       // Erster Start der Sammlung: Fortschritt merken (keine rückwirkende Flut) + Starter-Packs
       state.cardTrack = { level: state.level, campaign: state.campaignStage || 1, boss: state.bossWins || 0 };
@@ -44,8 +51,53 @@
       cost: Math.min(9, stage + 1 + (charId % 2)),
       power: stage * 10000 + (charId % 4) * 5000,
       no: `ZK${String(charId).padStart(2, "0")}-${String(stage).padStart(2, "0")}`,
-      tag: STAGE_TAGS[stage - 1]
+      tag: STAGE_TAGS[stage - 1],
+      img: `c${c.id}_s${stage}`, fallback: `c${c.id}_s1`,
+      effect: `<span class="zk-tag">${STAGE_TAGS[stage - 1]}</span> <b>${c.attack}</b> · ${c.bio}`,
+      type: `Stufe ${stage} · ${c.focus}`
     };
+  }
+
+  // Universum-Karte: Schlüssel "u_<id>"
+  const uniKey = (u) => `u_${u.id}`;
+  const uniGroup = (u) => UNI_GROUPS.find(g => g.id === u.g) || { name: "", mark: "★" };
+  function uniData(u) {
+    const i = UNI.indexOf(u);
+    const r = RARITIES[u.r - 1];
+    const g = uniGroup(u);
+    return {
+      c: { name: u.name, color: u.color }, r, stage: u.r, uni: u, group: g,
+      key: uniKey(u),
+      cost: Math.min(9, u.r + 1 + (i % 2)),
+      power: u.r * 10000 + (i % 4) * 2500,
+      no: `DB-${String(i + 1).padStart(3, "0")}`,
+      img: uniKey(u), fallback: uniKey(u),
+      effect: `<span class="zk-tag">${g.name}</span> ${u.bio}`,
+      type: `${r.name} · ${g.name}`
+    };
+  }
+  function dataForKey(key) {
+    if (key.startsWith("u_")) {
+      const u = UNI.find(x => uniKey(x) === key);
+      return u ? uniData(u) : null;
+    }
+    const [cid, st] = key.split("_").map(Number);
+    return cardData(cid, st);
+  }
+
+  // Gezeichnetes Wappen für Karten ohne eigenes Bild
+  function crestHTML(d) {
+    const words = d.c.name.replace(/[^A-ZÄÖÜ0-9 -]/g, "").split(/[\s]+/).filter(Boolean);
+    const num = d.c.name.match(/^C-(\d+)/);
+    const ini = num ? num[1] : (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 1));
+    return `<svg class="zk-crest" viewBox="0 0 100 120" aria-hidden="true">
+      <g class="zk-crest-rays">${Array.from({ length: 12 }, (_, k) => `<path d="M50 58 L${50 + 60 * Math.cos(k * Math.PI / 6 - 0.13)} ${58 + 60 * Math.sin(k * Math.PI / 6 - 0.13)} L${50 + 60 * Math.cos(k * Math.PI / 6 + 0.13)} ${58 + 60 * Math.sin(k * Math.PI / 6 + 0.13)}Z"/>`).join("")}</g>
+      <path class="zk-crest-shield" d="M50 8 L88 22 L84 70 Q78 96 50 112 Q22 96 16 70 L12 22 Z"/>
+      <path class="zk-crest-inner" d="M50 17 L79 28 L76 68 Q71 89 50 102 Q29 89 24 68 L21 28 Z"/>
+      <ellipse class="zk-crest-shine" cx="38" cy="34" rx="16" ry="7" transform="rotate(-24 38 34)"/>
+      <text class="zk-crest-ini" x="50" y="${ini.length > 1 ? 72 : 76}" font-size="${ini.length > 1 ? 34 : 46}">${ini}</text>
+      <text class="zk-crest-mark" x="50" y="97" font-size="13">${d.group ? d.group.mark : "★"}</text>
+    </svg>`;
   }
 
   const ownedCount = () => Object.keys(state.cards).filter(k => state.cards[k] > 0).length;
@@ -55,18 +107,18 @@
   // ---------- Karten-Bauteil (skaliert über Container-Einheiten mit der Breite) ----------
   function cardHTML(d, { mini = false } = {}) {
     return `
-      <div class="zk-card r-${d.r.code}${mini ? " mini" : ""}" style="--c:${d.c.color};--rc:${d.r.col}">
+      <div class="zk-card r-${d.r.code}${mini ? " mini" : ""}${d.uni ? " uni" : ""}" style="--c:${d.c.color};--rc:${d.r.col}">
         <div class="zk-frame">
-          <div class="zk-art"><img alt="" data-base="c${d.c.id}_s${d.stage}" data-fallback="c${d.c.id}_s1"><span class="zk-art-fb">${d.c.name.slice(0, 1)}</span></div>
+          <div class="zk-art"><img alt="" data-base="${d.img}" data-fallback="${d.fallback}"><span class="zk-art-fb">${d.uni ? crestHTML(d) : d.c.name.slice(0, 1)}</span></div>
           <div class="zk-cost">${d.cost}</div>
           <div class="zk-power">${d.power.toLocaleString("de-DE").replace(/\./g, "")}</div>
-          <div class="zk-side">Z-KRIEGER</div>
-          <div class="zk-effect"><span class="zk-tag">${d.tag}</span> <b>${d.c.attack}</b> · ${d.c.bio}</div>
+          <div class="zk-side">${d.uni ? "DB-UNIVERSUM" : "Z-KRIEGER"}</div>
+          <div class="zk-effect">${d.effect}</div>
           <div class="zk-plate">
             <span class="zk-rar">${d.r.code}</span>
             <span class="zk-name">${d.c.name}</span>
             <span class="zk-no">${d.no}</span>
-            <span class="zk-type">Stufe ${d.stage} · ${d.c.focus}</span>
+            <span class="zk-type">${d.type}</span>
           </div>
         </div>
         <div class="zk-holo"></div>
@@ -77,7 +129,11 @@
     root.querySelectorAll(".zk-art img[data-base]").forEach(im => {
       const base = im.dataset.base, fb = im.dataset.fallback;
       im.removeAttribute("data-base");
-      loadSmartImage(im, base, () => { if (fb !== base) loadSmartImage(im, fb, () => {}); });
+      if (missingImg.has(base)) return; // Wappen bleibt sichtbar
+      loadSmartImage(im, base, () => {
+        missingImg.add(base);
+        if (fb !== base) loadSmartImage(im, fb, () => {});
+      });
     });
   }
 
@@ -113,6 +169,7 @@
         <li><b>Boss besiegt</b> → 1 Gold-Booster (mind. Super Rare)</li>
         <li><b>Doppelte Karte</b> → 1 Splitter · ${SHARDS_PER_PACK} Splitter = 1 Booster</li>
         <li><b>Komplettes Set</b> (alle 5 Stufen eines Kriegers) → +5% KI bei jedem Training</li>
+        <li><b>Dragonball-Universum</b>: ${UNI.length} weitere Figuren tauchen in Boostern auf · komplette Gruppe → 1 Gold-Booster</li>
       </ul>
     </details>
     <div id="zk-sections" class="zk-sections"></div>
@@ -201,8 +258,52 @@
           <span class="zk-set-count">${done ? `${icon("crown")} SET +5% KI` : `${have} / ${RARITIES.length}`}</span></div>
         <div class="zk-set-row">${slots}</div>
       </section>`;
-    }).join("");
+    }).join("") + renderUniverseSections();
     hydrateImages(wrap);
+  }
+
+  // Album-Bereich für das Dragonball-Universum, nach Gruppen sortiert
+  function renderUniverseSections() {
+    if (!UNI.length) return "";
+    const haveAll = UNI.filter(u => state.cards[uniKey(u)] > 0).length;
+    const head = `<div class="zk-uni-head"><span>DRAGONBALL-UNIVERSUM</span><small>${haveAll} / ${UNI.length}</small></div>
+      <p class="zk-uni-note">Komplette Gruppe → einmalig 1 Gold-Booster</p>`;
+    return head + UNI_GROUPS.map(g => {
+      const members = UNI.filter(u => u.g === g.id);
+      if (!members.length) return "";
+      const have = members.filter(u => state.cards[uniKey(u)] > 0).length;
+      const done = have === members.length;
+      const slots = members.map(u => {
+        const d = uniData(u);
+        const n = state.cards[d.key] || 0;
+        if (!n) {
+          return `<button class="zk-slot locked" data-key="${d.key}" style="--rc:${d.r.col}" aria-label="${u.name}, noch nicht gefunden">
+            <span class="zk-slot-q">?</span><span class="zk-slot-r">${d.r.code}</span></button>`;
+        }
+        return `<button class="zk-slot" data-key="${d.key}" aria-label="${u.name}, ${d.r.name}">
+          ${cardHTML(d, { mini: true })}${n > 1 ? `<span class="zk-dupe">×${n}</span>` : ""}</button>`;
+      }).join("");
+      return `<section class="zk-set zk-uni-set${done ? " done" : ""}" style="--c:#ff9900">
+        <div class="zk-set-head"><span class="zk-set-name">${g.mark} ${g.name}</span>
+          <span class="zk-set-count">${done ? `${icon("crown")} KOMPLETT` : `${have} / ${members.length}`}</span></div>
+        <div class="zk-set-row">${slots}</div>
+      </section>`;
+    }).join("");
+  }
+
+  // Gruppen, die gerade komplett geworden sind: einmalig 1 Gold-Booster
+  function checkGroupRewards() {
+    const fresh = [];
+    UNI_GROUPS.forEach(g => {
+      const members = UNI.filter(u => u.g === g.id);
+      if (!members.length || state.cardGroupsDone.includes(g.id)) return;
+      if (members.every(u => state.cards[uniKey(u)] > 0)) {
+        state.cardGroupsDone.push(g.id);
+        state.cardPacks.gold += 1;
+        fresh.push(g);
+      }
+    });
+    return fresh;
   }
 
   function openAlbum() {
@@ -215,15 +316,15 @@
 
   // ---------- Großansicht mit Holo-Neigung ----------
   function openDetail(key) {
-    const [cid, st] = key.split("_").map(Number);
-    const d = cardData(cid, st);
+    const d = dataForKey(key);
+    if (!d) return;
     const n = state.cards[key] || 0;
     playSound("click");
     if (!n) {
       detail.innerHTML = `
         <div class="zk-detail-inner">
           <div class="zk-card-lg zk-unknown" style="--rc:${d.r.col}"><span>?</span></div>
-          <p class="zk-detail-info"><b>${d.c.name}</b> · Stufe ${st}<br><span style="color:${d.r.col}">${d.r.name}</span> · noch nicht gefunden</p>
+          <p class="zk-detail-info"><b>${d.c.name}</b> · ${d.uni ? d.group.name : `Stufe ${d.stage}`}<br><span style="color:${d.r.col}">${d.r.name}</span> · noch nicht gefunden</p>
           <button class="reset-link zk-detail-close">Schließen</button>
         </div>`;
     } else {
@@ -282,6 +383,12 @@
       let w = base;
       if (kind === "gold") w = i === CARDS_PER_PACK - 1 ? [0, 0, 0, 75, 25] : [0, 0, 62, 28, 10];
       const stage = rollStage(w);
+      // Mit 40 % eine Figur aus dem Dragonball-Universum mit passender Seltenheit
+      const uniPool = UNI.filter(u => u.r === stage);
+      if (uniPool.length && Math.random() < UNI_CHANCE) {
+        pulls.push(uniData(uniPool[Math.floor(Math.random() * uniPool.length)]));
+        continue;
+      }
       const c = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
       pulls.push(cardData(c.id, stage));
     }
@@ -296,14 +403,15 @@
       state.cards[p.key] = had + 1;
     });
     const newSets = completeSets() - setsBefore;
-    return { pulls, newSets };
+    const newGroups = checkGroupRewards();
+    return { pulls, newSets, newGroups };
   }
 
   function openPack(kind) {
     ensureCardState();
     if ((state.cardPacks[kind] || 0) <= 0) return;
     state.cardPacks[kind] -= 1;
-    const { pulls, newSets } = drawPack(kind);
+    const { pulls, newSets, newGroups } = drawPack(kind);
     save();
     refreshBadge();
     playSound("select");
@@ -332,6 +440,7 @@
         <p class="zk-reveal-hint hidden">TIPPE DIE KARTEN AN</p>
         <div class="zk-pack-actions hidden">
           ${newSets > 0 ? `<p class="zk-set-done">${icon("crown")} SET KOMPLETT! +5% KI</p>` : ""}
+          ${newGroups.map(g => `<p class="zk-set-done">${icon("crown")} ${g.name} KOMPLETT! +1 GOLD-BOOSTER</p>`).join("")}
           <button class="tall-orange-btn zk-pack-done">ZUM ALBUM</button>
           <button class="reset-link zk-pack-again hidden">Nächstes Pack öffnen</button>
         </div>
