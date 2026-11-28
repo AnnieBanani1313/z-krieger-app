@@ -678,7 +678,7 @@ const _croppedCache = new Map();
 // In Randnähe wird die Deckkraft daraus berechnet, wie stark ein Pixel vom Hintergrund abweicht
 // (schwarz: Helligkeit, weiß: Abstand zu Weiß), statt hart abzuschneiden.
 // Weiter innen bleibt der Krieger voll deckend, damit Anzüge und Gesichter nicht durchscheinen.
-function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false) {
+function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false, keepSoft = false) {
   const n = w * h;
   const FEATHER = Math.max(6, Math.round(Math.max(w, h) * 0.03));
   const dist = new Uint16Array(n);
@@ -705,6 +705,7 @@ function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false) {
     const dp = dist[p];
     if (!dp) continue;
     const i = p * 4;
+    if (keepSoft && d[i + 3] < 200) continue; // schon weicher Rand aus der Bilddatei
     const ramp = Math.pow(dp / FEATHER, 2);
     if (onWhite) {
       // Pixel = Farbe über Weiß gemischt -> Farbe und Deckkraft zurückrechnen
@@ -719,7 +720,7 @@ function softenGlowEdges(d, bg, w, h, onWhite = false, lightAura = false) {
       d[i + 2] = Math.max(0, 255 - (255 - d[i + 2]) * inv);
       // fast weiße Reste (eingeschlossener Hintergrund) weich ausblenden statt grauem Dunst
       const fade = (ramp >= 1 || lightAura) ? 1 : Math.min(1, Math.max(0, (dev - 22) / 20));
-      d[i + 3] = Math.round(Math.max(a * fade, ramp) * 255);
+      d[i + 3] = Math.min(d[i + 3], Math.round(Math.max(a * fade, ramp) * 255));
       continue;
     }
     const mx = Math.max(d[i], d[i + 1], d[i + 2]);
@@ -777,7 +778,20 @@ function cleanImageBg(imgEl, baseName) {
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
     const r0 = d.at(0), g0 = d.at(1), b0 = d.at(2), a0 = d.at(3);
-    const isWhite = a0 > 200 && r0 > 215 && g0 > 215 && b0 > 215;
+    // Schon freigestellte Bilder (transparente Ecke) haben oft weiße Säume vom Original-Hintergrund:
+    // die behandeln wir wie weißen Hintergrund, mit der vorhandenen Transparenz als Startfläche.
+    let isTransparent = a0 < 20;
+    if (isTransparent) {
+      // Viel Weiß in der Figur selbst (z. B. weißer Gi): Bild lieber unverändert lassen
+      let solid = 0, light = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        solid++;
+        if (Math.min(d[i], d[i + 1], d[i + 2]) > 200) light++;
+      }
+      if (!solid || light / solid > 0.12) isTransparent = false;
+    }
+    const isWhite = (a0 > 200 && r0 > 215 && g0 > 215 && b0 > 215) || isTransparent;
     const isBlack = a0 > 200 && r0 < 45 && g0 < 45 && b0 < 45;
     if (isWhite || isBlack) {
       const vis = new Uint8Array(w * h);
@@ -788,6 +802,10 @@ function cleanImageBg(imgEl, baseName) {
         const p = y * w + x;
         if (vis.at(p)) return;
         const i = p * 4;
+        if (isTransparent) {
+          if (d[i + 3] < 16) { vis[p] = 1; q[tail++] = p; return; }
+          if (d[i + 3] < 200) return; // vorhandener weicher Glüh-Rand: nicht anfassen
+        }
         if (isWhite) {
           const mn = Math.min(d.at(i), d.at(i + 1), d.at(i + 2));
           if (mn > 220) { vis.set(Array.of(1), p); q.set(Array.of(p), tail++); }
@@ -819,7 +837,7 @@ function cleanImageBg(imgEl, baseName) {
         lightAura = fg > 0 && light / fg > 0.12;
         if (!lightAura) removeEnclosedWhite(d, vis, w, h);
       }
-      softenGlowEdges(d, vis, w, h, isWhite, lightAura);
+      softenGlowEdges(d, vis, w, h, isWhite, lightAura, isTransparent);
       ctx.putImageData(img, 0, 0);
     }
     let minX = w, minY = h, maxX = 0, maxY = 0;
