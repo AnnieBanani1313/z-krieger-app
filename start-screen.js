@@ -98,7 +98,7 @@
     const name = document.getElementById("st-name");
     name.innerHTML = fresh ? `ENTFESSLE DEIN KI` : `${c.name}<small>STUFE ${state.selectedStage || 1}</small>`;
 
-    const cardsTotal = CHARACTERS.length * 5;
+    const cardsTotal = window.ZK_CARD_TOTAL || CHARACTERS.length * 5;
     document.getElementById("st-stats").innerHTML = fresh ? "" :
       `<span class="st-chip">${icon("bolt")}LVL ${state.level}</span>` +
       `<span class="st-chip">${icon("flame")}${state.streak || 0} ${(state.streak || 0) === 1 ? "TAG" : "TAGE"}</span>` +
