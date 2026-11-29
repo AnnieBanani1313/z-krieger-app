@@ -66,7 +66,7 @@
       legs: { name: "Eclipse-Hantel-Kniebeugen", pose: "squat", n: 12, tip: "Hantel vor der Brust, tief und stabil." }
     },
     13: { // TRUNKS · Beine & Agilität
-      arms: { name: "Schwert-Schulterdrücken", pose: "dumbbellcurl", n: 10, tip: "Hanteln gerade über den Kopf stoßen wie ein Schwert." },
+      arms: { name: "Schwert-Schulterdrücken", pose: "shoulderpress", n: 10, tip: "Hanteln gerade über den Kopf stoßen wie ein Schwert." },
       core: { name: "Wirbel-Beinheben", pose: "legraise", n: 8, tip: "Beine gestreckt, ohne Schwung." },
       legs: { name: "Zeitreise-Ausfallschritte", pose: "lunge", n: 12, tip: "Abwechselnd links und rechts, zügig und sauber." }
     },
@@ -135,7 +135,6 @@
       { name: "Hantelbank-Drücken", pose: "benchpress", n: 10, tag: "Brust", tip: "Gewicht über der Brust hochdrücken!" },
       { name: "Fliegende auf der Bank", pose: "benchpress", n: 10, tag: "Brust", tip: "Arme leicht gebeugt weit öffnen und wieder schließen." },
       { name: "Schattenboxen", pose: "punch", sec: 20, tag: "Ki-Fäuste", tip: "Schnelle Schläge nach vorn!" },
-      { name: "Speed-Punches", pose: "punch", sec: 20, tag: "Schnelligkeit", tip: "So schnell wie möglich, Schultern locker." },
       { name: "Arm-Kreisen", pose: "armcircle", sec: 30, tag: "Ausdauer", tip: "Arme seitlich ausstrecken, kleine Kreise ziehen." },
       { name: "Plank mit Schulter-Tippen", pose: "shouldertap", sec: 20, tag: "Stabilität", tip: "Abwechselnd mit einer Hand die andere Schulter tippen." }
     ],
@@ -196,7 +195,10 @@
     };
   }
   function poolFor(charId, part) {
-    const pool = POOL[part] || POOL.arms;
+    // Keine Übung mit derselben Bewegung wie die Spezial-Übung (z. B. nicht
+    // "Kienzan-Boxen" und "Schattenboxen" zusammen)
+    const sig = SIGNATURE[charId] && SIGNATURE[charId][part];
+    const pool = (POOL[part] || POOL.arms).filter(d => !sig || d.pose !== sig.pose);
     const rnd = seeded(charId * 97 + ["arms", "core", "legs"].indexOf(part) * 13 + 7);
     const idx = pool.map((_, i) => i);
     for (let i = idx.length - 1; i > 0; i--) {
