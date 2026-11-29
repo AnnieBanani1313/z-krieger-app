@@ -1626,8 +1626,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 });
 (function initDbzLegendsSystem() {
   const MIN_EXERCISE_SEC = 15;
-  const EXERCISES_PER_TICKET = 2;
-  // Kein Tageslimit: alle 2 Übungen gibt es ein Ticket, gesammelte Tickets verfallen nicht
+  // Kein Tageslimit: jedes volle Level gibt ein Kampf-Ticket, gesammelte Tickets verfallen nicht
   const MATCH_SECONDS = 180;  // jedes Spiel dauert 3 Minuten …
   const MATCH_LIVES = 3;      // … oder bis alle 3 Leben weg sind
 
@@ -1756,19 +1755,27 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
   completeExercise = function (gainedXP, gainedPower) {
     ensureCampaignState();
     state.dailyExerciseCount = (state.dailyExerciseCount || 0) + 1;
-    if (state.dailyExerciseCount % EXERCISES_PER_TICKET === 0) {
-      state.dailyTicketsEarned = (state.dailyTicketsEarned || 0) + 1;
-      state.battleTickets += 1;
-      setTimeout(() => {
-        playSound("stageup");
-        document.getElementById("ticket-modal-title").textContent = `WELT-LEVEL ${state.campaignStage}`;
-        document.getElementById("ticket-modal-desc").textContent = `Neues Kampf-Ticket! 3 Minuten, 3 Leben. Starte den Kampf!`;
-        document.getElementById("ticket-play-now").classList.remove("hidden");
-        ticketModal.classList.remove("hidden");
-      }, 450);
-    }
+    const levelBefore = state.level;
     origCompleteExercise(gainedXP, gainedPower);
+    // Ein Kampf pro vollem Level: das Ticket erscheint, sobald die Level-Up-Meldung geschlossen wird
+    if (state.level > levelBefore) {
+      state.battleTickets += state.level - levelBefore;
+      ticketAfterLevelUp = true;
+      updateUI();
+    }
   };
+  let ticketAfterLevelUp = false;
+  document.getElementById("close-levelup").addEventListener("click", () => {
+    if (!ticketAfterLevelUp) return;
+    ticketAfterLevelUp = false;
+    setTimeout(() => {
+      playSound("stageup");
+      document.getElementById("ticket-modal-title").textContent = `WELT-LEVEL ${state.campaignStage}`;
+      document.getElementById("ticket-modal-desc").textContent = `Level voll! Dein Kampf wartet: 3 Minuten, 3 Leben.`;
+      document.getElementById("ticket-play-now").classList.remove("hidden");
+      ticketModal.classList.remove("hidden");
+    }, 250);
+  });
 
   const origUpdateUI = updateUI;
   updateUI = function () {
@@ -1776,7 +1783,9 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     origUpdateUI();
     const campBtn = document.getElementById("campaign-btn");
     if (!campBtn) return;
-    const progress = state.dailyExerciseCount % EXERCISES_PER_TICKET;
+    const xpNeeded = state.level * 100;
+    const xpLeft = Math.max(0, xpNeeded - state.xp);
+    const progress = Math.min(4, Math.floor((state.xp / xpNeeded) * 5));
     if (state.battleTickets > 0) {
       campBtn.className = "hud-chip senzu-on camp-ready";
       campBtn.style.opacity = "1";
@@ -1784,11 +1793,11 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     } else {
       campBtn.className = "hud-chip camp-progress";
       campBtn.style.opacity = "1";
-      campBtn.innerHTML = `<span class="camp-label">${icon("swords")}KAMPF</span>${campDots(progress, EXERCISES_PER_TICKET)}`;
+      campBtn.innerHTML = `<span class="camp-label">${icon("swords")}KAMPF</span>${campDots(progress, 5)}`;
     }
     campBtn.setAttribute("aria-label", state.battleTickets > 0
       ? `Kampf starten, ${state.battleTickets} Ticket bereit`
-      : `Kampf: ${progress} von ${EXERCISES_PER_TICKET} Übungen bis zum nächsten Ticket`);
+      : `Kampf beim nächsten Level: noch ${xpLeft} XP`);
   };
   // ===== KAMPF-GRAFIK (Parallax-Hintergrund, Aura, Energiestrahlen) =====
   const TAU = Math.PI * 2;
@@ -2258,6 +2267,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
   document.getElementById("lg-mute-btn").addEventListener("click", () => {
     fightMuted = !fightMuted;
+    if (fightMuted) mgStopVoice();
     localStorage.setItem(SFX_MUTE_KEY, fightMuted ? "1" : "0");
     updateMuteButton();
     if (!fightMuted) playFightSfx("zap");
@@ -2410,8 +2420,78 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     return { x: (e.clientX - r.left) / r.width * MG_W, y: (e.clientY - r.top) / r.height * MG_H };
   }
 
+  // ---------- VORLESE-STIMME für den Erklärbildschirm ----------
+  // Liest Titel + Erklärung mit hoher, flotter Comic-Stimme vor (Web Speech API).
+  // Solange die Stimme spricht, wartet das Spiel mit dem "LOS!"; Antippen überspringt.
+  let mgVoiceToken = 0, mgSpokenToken = -1, mgSpeaking = false, mgSpeakGuard = null;
+  // Welche Tasten es pro Spiel gibt (wird nach der Erklärung vorgelesen)
+  const MG_VOICE_KEYS = {
+    "KI-STEIN-STAPEL": "Links und Rechts schieben den Stein, Drehen dreht ihn, Fallen lässt ihn sofort runter.",
+    "SCHLUCHT-LAUF": "Springen, um über Lücken zu hüpfen, und Ki-Schuss gegen die Gegner.",
+    "HIMMELS-JAGD": "Hoch und Runter zum Fliegen. Ki-Explosion, wenn deine Ki voll ist.",
+    "KI-LABYRINTH": "Die vier Pfeile Links, Hoch, Runter und Rechts.",
+    "DRACHEN-SCHLANGE": "Die vier Pfeile Links, Hoch, Runter und Rechts.",
+    "KI-MAUERBRECHER": "Links und Rechts bewegen dein Schild, Abschuss schickt die Kugel los.",
+    "WICHT-JAGD": "Keine Knöpfe! Tippe die Wichte direkt auf dem Bild an.",
+    "KI-MEMORY": "Keine Knöpfe! Tippe die Karten direkt auf dem Bild an.",
+    "HIMMELSLEITER": "Links und Rechts. Springen geht von ganz allein.",
+    "KI-KANONE": "Winkel Plus und Winkel Minus zum Zielen, Feuer gedrückt halten zum Schießen.",
+    "KI-TAKT": "Die Tasten 1, 2, 3 und 4, eine für jede Spur.",
+    "KI-TURM": "Stoppen, damit der Block genau auf dem Turm landet.",
+    "KI-STURM": "Die vier Pfeile zum Fliegen und die Ki-Welle, wenn deine Ki voll ist."
+  };
+  let mgVoice = null;
+  function mgPickVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const vs = speechSynthesis.getVoices().filter(v => /^de(-|_|$)/i.test(v.lang));
+    // Lieber eine lebhafte (oft weibliche/junge) Stimme, sonst irgendeine deutsche
+    return vs.find(v => /anna|petra|katja|hedda|vicki|female|weib/i.test(v.name)) || vs.find(v => v.localService) || vs[0] || null;
+  }
+  if ("speechSynthesis" in window) {
+    mgVoice = mgPickVoice();
+    speechSynthesis.addEventListener?.("voiceschanged", () => { mgVoice = mgPickVoice(); });
+  }
+  function mgSpeakIntro(title, lines) {
+    if (!("speechSynthesis" in window) || fightMuted) return;
+    const clean = (s) => s
+      .replace(/·/g, ",").replace(/&/g, " und ").replace(/\//g, " oder ").replace(/–/g, ",")
+      .replace(/\bKI\b/g, "Ki").replace(/\bHP\b/g, "Lebenspunkte").replace(/[!]{2,}/g, "!");
+    const keys = MG_VOICE_KEYS[title] ? " Deine Tasten: " + MG_VOICE_KEYS[title] : "";
+    const text = `${title.charAt(0)}${title.slice(1).toLowerCase()}! ` + lines.map(clean).join(" ") + keys +
+      " Du hast 3 Minuten und 3 Leben. Tippe aufs Bild, dann geht's los!";
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "de-DE";
+      if (mgVoice) u.voice = mgVoice;
+      u.pitch = 1.75;  // hoch = Comic-Stimme
+      u.rate = 1.08;   // flott, aber noch gut zu verstehen
+      u.volume = 1;
+      const done = () => { mgSpeaking = false; clearTimeout(mgSpeakGuard); };
+      u.onend = done; u.onerror = done;
+      mgSpeaking = true;
+      clearTimeout(mgSpeakGuard);
+      mgSpeakGuard = setTimeout(done, 40000); // Sicherheitsnetz, falls "onend" nie kommt
+      speechSynthesis.speak(u);
+    } catch (_) { mgSpeaking = false; }
+  }
+  function mgStopVoice() {
+    if (mgSpeaking && "speechSynthesis" in window) speechSynthesis.cancel();
+    mgSpeaking = false;
+  }
+  // Countdown des Erklärbildschirms: hält kurz vor "LOS!" an, solange vorgelesen wird
+  function mgIntroStep(v, dt) {
+    return mgSpeaking && v - dt < 46 ? Math.max(0, v - 46) : dt;
+  }
+
   function mgIntro(ctx, timer, title, lines) {
     if (timer <= 0) return;
+    if (timer > 45 && mgSpokenToken !== mgVoiceToken) {
+      mgSpokenToken = mgVoiceToken;
+      mgSpeakIntro(title, lines);
+    } else if (timer <= 45 && mgSpeaking) {
+      mgStopVoice(); // angetippt oder fertig: Stimme aus, los geht's
+    }
     ctx.save();
     ctx.globalAlpha = Math.min(1, timer / 18);
     ctx.fillStyle = "rgba(5, 5, 9, 0.84)";
@@ -2598,7 +2678,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     mgLoop((dt, t) => {
       if (!sim.over) {
-        if (G.intro > 0) G.intro -= dt;
+        if (G.intro > 0) G.intro -= mgIntroStep(G.intro, dt);
         else {
           G.fallT += dt;
           if (G.fallT >= fallBase) {
@@ -2763,7 +2843,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over && finale > 0) {
         finale -= dt;
         if (finale <= 0) { sim.enemyHp = 0; env.end(true); }
@@ -2972,7 +3052,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     mgLoop((dt, t) => {
       scroll += 3 * dt;
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         clock += dt;
         if (H.up) H.ty -= 3.4 * dt;
@@ -3225,7 +3305,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const px = (x) => OX + x * CS + CS / 2, py = (y) => OY + y * CS + CS / 2;
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over && finale > 0) { finale -= dt; if (finale <= 0) { sim.enemyHp = 0; env.end(true); } }
       else if (!sim.over) {
         if (inv > 0) inv -= dt;
@@ -3419,7 +3499,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         if (inv > 0) inv -= dt;
         stepT += dt;
@@ -3576,7 +3656,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         if (pierce > 0) pierce -= dt;
         if (P.stun > 0) P.stun -= dt;
@@ -3737,7 +3817,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         time -= dt;
         if (time <= 0) { time = 0; env.end(false); }
@@ -3846,7 +3926,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         time -= dt;
         if (time <= 0) { time = 0; env.end(false); }
@@ -3960,7 +4040,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over && finale > 0) { finale -= dt; if (finale <= 0) { sim.enemyHp = 0; env.end(true); } }
       else if (!sim.over) {
         if (H.inv > 0) H.inv -= dt;
@@ -4121,7 +4201,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     canvas.onpointerdown = () => { if (intro > 45) intro = 45; };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         if (angUp) angle = Math.min(85, angle + 0.9 * dt);
         if (angDown) angle = Math.max(10, angle - 0.9 * dt);
@@ -4263,7 +4343,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over) {
         clock += dt;
         notes.forEach(n => {
@@ -4378,7 +4458,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     canvas.onpointerdown = drop;
 
     mgLoop((dt, t) => {
-      if (!sim.over && intro > 0) intro -= dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
       else if (!sim.over && finale > 0) { finale -= dt; if (finale <= 0) { sim.enemyHp = 0; env.end(true); } }
       else if (!sim.over && mover) {
         const sp = speed0 + tower.length * 0.06;
@@ -4435,12 +4515,271 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     });
   }
 
+  // ---------------------------------------------------------------------
+  // SPIEL: KI-STURM – 3 Minuten überleben. Alle 30 Sekunden wird der Gegner wilder.
+  // ---------------------------------------------------------------------
+  function miniStorm(env) {
+    const { ctx, canvas, ctrlArea, lvl, sim, heroObj, enemySprite, heroSprite } = env;
+    const rnd = mgRng(Date.now() ^ (lvl * 7368787));
+    const fx = mgFx();
+    const elapsed = () => (env.elapsed ? env.elapsed() : 0);
+    const PHASES = [
+      { name: "KI-SALVEN", col: "#ff4d6d" },
+      { name: "FÄCHER-FEUER", col: "#ff9f1c" },
+      { name: "METEORREGEN", col: "#c77dff" },
+      { name: "LASER-GITTER", col: "#4cc9f0" },
+      { name: "STERNEN-RING", col: "#ffd166" },
+      { name: "FINALE: KI-STURM", col: "#ff0055" }
+    ];
+    const H = { x: 70, y: 122, tx: 70, ty: 122, inv: 0, fireT: 0, l: false, r: false, u: false, d: false };
+    const E = { x: 300, y: 122, ph: 0, cd: 110, daze: 0 };
+    let enemyMax = 45 + lvl * 5;
+    sim.maxEnemyHp = enemyMax; sim.enemyHp = enemyMax; sim.ki = 0;
+    const shots = [], bullets = [], meteors = [], lasers = [], orbs = [];
+    let lives = env.lives || 3, intro = env.intro || 170, shake = 0, flash = 0, scroll = 0;
+    let phase = -1, phaseBanner = 0, orbT = 90, beamT = 0;
+    sim.heroHp = (lives / 3) * 100;
+    const curPhase = () => Math.min(5, Math.floor(elapsed() / 30));
+    const speed = () => 2.0 + Math.max(0, phase) * 0.22 + (lvl - 1) * 0.08;
+
+    const hurt = (why) => {
+      if (H.inv > 0 || sim.over || intro > 0) return;
+      lives--; env.loseLife && env.loseLife();
+      sim.heroHp = (Math.max(0, lives) / 3) * 100;
+      H.inv = 150; shake = 11; flash = 10; playFightSfx("hit");
+      fx.burst(H.x, H.y, "#ff4d6d", 18);
+      fx.text(H.x + 10, H.y - 30, why, "#ff4d6d");
+      shots.length = 0; meteors.length = 0; // kurz durchatmen
+      if (lives <= 0) env.end(false);
+    };
+    const aimShot = (x, y, sp) => {
+      const a = Math.atan2(H.y - y, H.x - x);
+      shots.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp });
+    };
+    const fan = (n, spread) => {
+      const base = Math.atan2(H.y - E.y, H.x - (E.x - 26));
+      for (let k = 0; k < n; k++) {
+        const a = base + (k - (n - 1) / 2) * spread;
+        shots.push({ x: E.x - 26, y: E.y, vx: Math.cos(a) * speed(), vy: Math.sin(a) * speed() });
+      }
+    };
+    const meteor = () => meteors.push({ x: 20 + rnd() * 220, y: -18, warn: 50, vy: 2.8 + rnd() * 1.4 + phase * 0.15, r: 8 + rnd() * 5 });
+    const laser = (horiz) => lasers.push({ horiz, pos: horiz ? H.y : H.x, warn: 58, fire: 26 });
+    const ring = () => {
+      const n = 12, off = rnd() * TAU;
+      for (let k = 0; k < n; k++) {
+        const a = off + k * TAU / n;
+        shots.push({ x: E.x - 20, y: E.y, vx: Math.cos(a) * speed() * 0.8, vy: Math.sin(a) * speed() * 0.8 });
+      }
+    };
+    const attack = () => {
+      const p = phase;
+      const pick = p === 5 ? Math.floor(rnd() * 5) : p;
+      if (pick === 0) { aimShot(E.x - 26, E.y, speed()); if (p >= 1) setTimeout(() => !sim.over && aimShot(E.x - 26, E.y, speed()), 220); }
+      else if (pick === 1) fan(5, 0.2);
+      else if (pick === 2) { meteor(); meteor(); if (rnd() < 0.5) meteor(); if (rnd() < 0.5) aimShot(E.x - 26, E.y, speed()); }
+      else if (pick === 3) { laser(rnd() < 0.6); }
+      else ring();
+      const base = [100, 100, 80, 110, 105, 62][p];
+      E.cd = Math.max(38, base - (lvl - 1) * 3);
+    };
+    const kiWave = () => {
+      if (intro > 0 || sim.over || sim.ki < 100 || beamT > 0) return;
+      sim.ki = 0; beamT = 40; flash = 16; shake = 12; playFightSfx("beam");
+      shots.length = 0; meteors.length = 0;
+      fx.text(H.x + 70, H.y - 26, "KI-WELLE!", "#00f5d4");
+      if (Math.abs(E.y - H.y) < 42 && E.daze <= 0) damage(18);
+      else fx.text(E.x - 20, E.y - 50, "AUSGEWICHEN!", "#ffe66d");
+    };
+    const damage = (n) => {
+      sim.enemyHp -= n;
+      fx.burst(E.x - 10, E.y, heroObj.color || "#ffe66d", n > 2 ? 22 : 3);
+      if (sim.enemyHp <= 0) {
+        sim.enemyHp = 0; E.daze = 110; shake = 12; playFightSfx("ko");
+        fx.text(E.x - 30, E.y - 54, "K.O.! +1 RUNDE", "#ffe66d");
+        env.scoreRound && env.scoreRound();
+        shots.length = 0;
+      }
+    };
+
+    const b = mgButtons(ctrlArea, [
+      { id: "st-l", icon: "left", label: "LINKS" },
+      { id: "st-u", icon: "up", label: "HOCH" },
+      { id: "st-d", icon: "down", label: "RUNTER" },
+      { id: "st-r", icon: "right", label: "RECHTS" },
+      { id: "st-k", icon: "bolt", label: "KI-WELLE", sub: "bei 100 Ki · auf Höhe des Gegners zielen", span: 4, cls: "special" }
+    ]);
+    mgHold(b["st-l"], () => { H.l = true; }, () => { H.l = false; });
+    mgHold(b["st-u"], () => { H.u = true; }, () => { H.u = false; });
+    mgHold(b["st-d"], () => { H.d = true; }, () => { H.d = false; });
+    mgHold(b["st-r"], () => { H.r = true; }, () => { H.r = false; });
+    mgTap(b["st-k"], kiWave);
+    const follow = (e) => { const p = mgCanvasPos(canvas, e); H.tx = p.x; H.ty = p.y; };
+    canvas.onpointerdown = (e) => { if (intro > 45) { intro = 45; return; } follow(e); };
+    canvas.onpointermove = (e) => { if (e.buttons || e.pointerType === "touch") follow(e); };
+
+    mgLoop((dt, t) => {
+      scroll += 2.2 * dt;
+      if (!sim.over && intro > 0) intro -= mgIntroStep(intro, dt);
+      else if (!sim.over) {
+        const p = curPhase();
+        if (p !== phase) {
+          phase = p; phaseBanner = 120;
+          if (p > 0) { playFightSfx("charge"); shake = 6; }
+        }
+        // Bewegung
+        const mv = 3.3 * dt;
+        if (H.l) H.tx -= mv; if (H.r) H.tx += mv; if (H.u) H.ty -= mv; if (H.d) H.ty += mv;
+        H.tx = Math.max(16, Math.min(222, H.tx)); H.ty = Math.max(20, Math.min(228, H.ty));
+        H.x += (H.tx - H.x) * Math.min(1, 0.24 * dt);
+        H.y += (H.ty - H.y) * Math.min(1, 0.24 * dt);
+        if (H.inv > 0) H.inv -= dt;
+        // Automatisches Feuern
+        H.fireT -= dt;
+        if (H.fireT <= 0) { H.fireT = 13; bullets.push({ x: H.x + 16, y: H.y }); }
+        // Gegner
+        E.ph += 0.02 * dt * (1 + phase * 0.12);
+        E.y = 122 + Math.sin(E.ph) * 74;
+        if (E.daze > 0) {
+          E.daze -= dt;
+          if (E.daze <= 0) {
+            enemyMax += 15; sim.maxEnemyHp = enemyMax; sim.enemyHp = enemyMax;
+            fx.text(E.x - 30, E.y - 54, "STEHT WIEDER AUF!", "#ff4d6d");
+          }
+        } else {
+          E.cd -= dt;
+          if (E.cd <= 0) attack();
+        }
+        // Ki-Kugeln zum Sammeln
+        orbT -= dt;
+        if (orbT <= 0) { orbT = 150 + rnd() * 90; orbs.push({ x: 40 + rnd() * 180, y: 30 + rnd() * 185, life: 420 }); }
+        for (let i = orbs.length - 1; i >= 0; i--) {
+          const o = orbs[i]; o.life -= dt;
+          if (Math.hypot(o.x - H.x, o.y - H.y) < 18) {
+            sim.ki = Math.min(100, sim.ki + 34); playFightSfx("select");
+            fx.text(o.x, o.y - 14, "+KI", "#ffd166"); orbs.splice(i, 1);
+          } else if (o.life <= 0) orbs.splice(i, 1);
+        }
+        // Eigene Schüsse
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const bl = bullets[i]; bl.x += 7 * dt;
+          if (E.daze <= 0 && Math.abs(bl.x - E.x) < 24 && Math.abs(bl.y - E.y) < 38) { bullets.splice(i, 1); damage(1); }
+          else if (bl.x > MG_W + 10) bullets.splice(i, 1);
+        }
+        // Gegner-Schüsse
+        for (let i = shots.length - 1; i >= 0; i--) {
+          const s = shots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
+          if (Math.hypot(s.x - H.x, s.y - H.y) < 9) { shots.splice(i, 1); hurt("TREFFER!"); }
+          else if (s.x < -12 || s.x > MG_W + 12 || s.y < -12 || s.y > MG_H + 12) shots.splice(i, 1);
+        }
+        // Meteore
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          if (m.warn > 0) { m.warn -= dt; continue; }
+          m.y += m.vy * dt;
+          if (Math.hypot(m.x - H.x, m.y - H.y) < m.r + 7) { meteors.splice(i, 1); hurt("METEOR!"); }
+          else if (m.y > MG_H + 20) { fx.burst(m.x, MG_H - 4, "#c77dff", 6); meteors.splice(i, 1); }
+        }
+        // Laser
+        for (let i = lasers.length - 1; i >= 0; i--) {
+          const L = lasers[i];
+          if (L.warn > 0) { L.warn -= dt; if (L.warn <= 0) playFightSfx("beam"); continue; }
+          L.fire -= dt;
+          const d = L.horiz ? Math.abs(H.y - L.pos) : Math.abs(H.x - L.pos);
+          if (d < 12) hurt("LASER!");
+          if (L.fire <= 0) lasers.splice(i, 1);
+        }
+        if (beamT > 0) beamT -= dt;
+      }
+
+      // ---------- Zeichnen ----------
+      ctx.save();
+      if (shake > 0) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= Math.pow(0.82, dt); if (shake < 0.3) shake = 0; }
+      drawStageBackground(ctx, MG_W, MG_H, scroll, lvl - 1, t);
+      const pc = PHASES[Math.max(0, phase)].col;
+      ctx.fillStyle = "rgba(10, 8, 20, 0.22)"; ctx.fillRect(0, 0, MG_W, MG_H);
+      // Spielfeld-Grenze für den Helden
+      ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.moveTo(236, 0); ctx.lineTo(236, MG_H); ctx.stroke(); ctx.setLineDash([]);
+
+      orbs.forEach(o => mgOrb(ctx, o.x, o.y, 7, t));
+      lasers.forEach(L => {
+        if (L.warn > 0) {
+          ctx.strokeStyle = `rgba(76, 201, 240, ${0.3 + 0.4 * Math.abs(Math.sin(t / 60))})`; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          if (L.horiz) { ctx.moveTo(0, L.pos); ctx.lineTo(MG_W, L.pos); } else { ctx.moveTo(L.pos, 0); ctx.lineTo(L.pos, MG_H); }
+          ctx.stroke(); ctx.setLineDash([]);
+        } else if (L.horiz) {
+          drawBeam(ctx, E.x - 20, -10, L.pos, 18, "#4cc9f0", t);
+        } else {
+          const g = ctx.createLinearGradient(L.pos - 11, 0, L.pos + 11, 0);
+          g.addColorStop(0, "rgba(76,201,240,0)"); g.addColorStop(0.5, "#e8fbff"); g.addColorStop(1, "rgba(76,201,240,0)");
+          ctx.fillStyle = g; ctx.fillRect(L.pos - 11, 0, 22, MG_H);
+        }
+      });
+      meteors.forEach(m => {
+        if (m.warn > 0) {
+          ctx.fillStyle = `rgba(199, 125, 255, ${0.4 + 0.4 * Math.abs(Math.sin(t / 70))})`;
+          ctx.beginPath(); ctx.moveTo(m.x - 7, 4); ctx.lineTo(m.x + 7, 4); ctx.lineTo(m.x, 15); ctx.closePath(); ctx.fill();
+          return;
+        }
+        ctx.strokeStyle = "rgba(199,125,255,0.35)"; ctx.lineWidth = m.r; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(m.x, m.y - 26); ctx.lineTo(m.x, m.y); ctx.stroke();
+        ctx.fillStyle = "#6b5b7b"; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill();
+        ctx.fillStyle = "#ff9f1c"; ctx.beginPath(); ctx.arc(m.x - m.r * 0.3, m.y - m.r * 0.3, m.r * 0.35, 0, TAU); ctx.fill();
+      });
+      if (!(E.daze > 0 && Math.floor(t / 90) % 2 === 0)) {
+        drawFighterUnstretched(ctx, enemySprite, E.x, E.y + 46, { color: pc, flip: true, t: t + 900, maxW: 60, maxH: 92 });
+      }
+      if (E.daze > 0) {
+        ctx.fillStyle = "#ffe66d"; ctx.font = "bold 14px Anton, sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("✦ ✧ ✦", E.x, E.y - 50 + Math.sin(t / 120) * 3); ctx.textAlign = "left";
+      }
+      bullets.forEach(bl => {
+        ctx.strokeStyle = heroObj.color || "#ffe66d"; ctx.lineWidth = 4; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(bl.x - 10, bl.y); ctx.lineTo(bl.x, bl.y); ctx.stroke();
+      });
+      shots.forEach(s => {
+        ctx.fillStyle = pc; ctx.beginPath(); ctx.arc(s.x, s.y, 4.8, 0, TAU); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s.x, s.y, 1.9, 0, TAU); ctx.fill();
+      });
+      if (beamT > 0) drawBeam(ctx, H.x + 14, MG_W + 10, H.y, 26 * Math.min(1, beamT / 10), heroObj.color || "#00f5d4", t);
+      if (!(H.inv > 0 && Math.floor(t / 70) % 2 === 0)) {
+        drawFighterUnstretched(ctx, heroSprite, H.x, H.y + 24, { color: heroObj.color, t, maxW: 34, maxH: 48 });
+      }
+      if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash / 30})`; ctx.fillRect(0, 0, MG_W, MG_H); flash -= dt; }
+      // Phase oben links
+      if (phase >= 0) {
+        mgPanel(ctx, 6, 5, 150, 18);
+        ctx.fillStyle = pc; ctx.font = "700 11px Rajdhani, sans-serif";
+        ctx.fillText(`PHASE ${phase + 1}/6 · ${PHASES[phase].name}`, 12, 18);
+      }
+      if (phaseBanner > 0 && phase > 0) {
+        phaseBanner -= dt;
+        ctx.save(); ctx.globalAlpha = Math.min(1, phaseBanner / 25);
+        ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 96, MG_W, 46);
+        ctx.fillStyle = pc; ctx.font = "bold 26px Anton, sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(PHASES[phase].name, MG_W / 2, 129); ctx.restore();
+      }
+      fx.draw(ctx, dt);
+      mgIntro(ctx, intro, "KI-STURM", [
+        "Überlebe 3 Minuten! Alle 30 Sekunden wird der Gegner wilder.",
+        "Zieh deinen Krieger mit dem Finger oder nimm die Pfeil-Tasten.",
+        "Du schießt von allein. Sammle goldene Kugeln für die KI-WELLE!"
+      ]);
+      mgKO(ctx, sim);
+      ctx.restore();
+      env.bars();
+    });
+  }
+  const STORM_GAME = { id: "storm", name: "KI-STURM", run: (env) => miniStorm(env) };
+
   function startDbzMission() {
     ensureCampaignState();
     if (state.battleTickets <= 0) {
       document.getElementById("ticket-modal-title").textContent = "ARENA GESPERRT";
       document.getElementById("ticket-modal-desc").textContent =
-        `Mach noch ${EXERCISES_PER_TICKET - (state.dailyExerciseCount % EXERCISES_PER_TICKET)} Übung(en), um Welt-Level ${state.campaignStage} zu starten!`;
+        `Mach dein Level voll! Noch ${Math.max(0, state.level * 100 - state.xp)} XP bis Level ${state.level + 1}, dann startet Welt-Level ${state.campaignStage}.`;
       document.getElementById("ticket-play-now").classList.add("hidden");
       ticketModal.classList.remove("hidden");
       return;
@@ -4484,8 +4823,13 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     }
     match = { lives: MATCH_LIVES, endAt: Date.now() + MATCH_SECONDS * 1000, rounds: 0, roundNo: 0, gameNr, over: false, sim: null, enemyObj: null };
     clearInterval(matchTimer);
+    let lastTick = Date.now();
     matchTimer = setInterval(() => {
+      const now = Date.now(), step = now - lastTick;
+      lastTick = now;
       if (!match || match.over) return;
+      // Während die Stimme die Erklärung vorliest, steht die Uhr
+      if (mgSpeaking) match.endAt += step;
       matchHud();
       if (Date.now() >= match.endAt) endMatch(true);
     }, 250);
@@ -4517,7 +4861,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
         document.getElementById("levelup-badge").textContent = "💥 ALLE LEBEN WEG";
         document.getElementById("levelup-title").textContent = "WEITER TRAINIEREN";
         document.getElementById("levelup-desc").textContent =
-          `${m.rounds} Runde${m.rounds === 1 ? "" : "n"} gewonnen. Absolviere 2 Übungen für den nächsten Kampf!`;
+          `${m.rounds} Runde${m.rounds === 1 ? "" : "n"} gewonnen. Mach dein nächstes Level voll für den nächsten Kampf!`;
       }
       document.getElementById("levelup-overlay").classList.remove("hidden");
       updateUI();
@@ -4563,20 +4907,8 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     const sim = {
       heroHp: 100, enemyHp: 100 + (lvl - 1) * 22, maxEnemyHp: 100 + (lvl - 1) * 22,
-      ki: 55, heroX: 68, heroY: 145, enemyX: 288, enemyY: 145,
-      vanishReady: true, warnTimer: 0, attackCd: 95, hitStop: 0, shake: 0,
-      scroll: 0, projectiles: Array.of(), sparks: Array.of(), floats: Array.of(),
-      beamTimer: 0, over: false, koBanner: "", lane: 1, ringAngle: 0, beamPos: 50
+      ki: 55, over: false, koBanner: ""
     };
-
-    const spawnSparks = (x, y, col) => {
-      for (let i = 0; i < 16; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 2 + Math.random() * 5.5;
-        sim.sparks.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col, life: 24 });
-      }
-    };
-    const spawnFloat = (x, y, txt, col) => sim.floats.push({ x, y, txt, col, life: 42 });
 
     match.sim = sim;
     match.enemyObj = enemyObj;
@@ -4600,11 +4932,12 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       setTimeout(() => { if (match === thisMatch && !thisMatch.over) runRound(); }, 1300);
     };
 
-    // Ab Welt-Level 2: jede Partie ein anderes Minispiel (Welt-Level 1 bleibt unten unverändert)
-    if (lvl >= 2) {
+    // Welt-Level 1: KI-STURM · ab Welt-Level 2: jede Partie ein anderes Minispiel
+    {
       const gameNr = match.gameNr || 0;
-      const game = MINI_GAMES[((gameNr % MINI_GAMES.length) + MINI_GAMES.length) % MINI_GAMES.length];
+      const game = lvl < 2 ? STORM_GAME : MINI_GAMES[((gameNr % MINI_GAMES.length) + MINI_GAMES.length) % MINI_GAMES.length];
       chargeBtn.style.display = "none";
+      mgVoiceToken += 1; // neue Erklärung darf vorgelesen werden (nur in der 1. Runde)
       document.getElementById("gta-mode-label").textContent = game.name;
       battleModal.classList.remove("hidden");
       game.run({
@@ -4615,6 +4948,10 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
         intro: thisMatch.roundNo > 1 ? 44 : 170,
         loseLife: () => { if (match === thisMatch && thisMatch.lives > 0) { thisMatch.lives -= 1; matchHud(); } },
         gainLife: () => { if (match === thisMatch && thisMatch.lives < MATCH_LIVES) { thisMatch.lives += 1; matchHud(); } },
+        // Sekunden seit Beginn der Partie (für Spiele, die mit der Zeit schwerer werden)
+        elapsed: () => (MATCH_SECONDS * 1000 - (thisMatch.endAt - Date.now())) / 1000,
+        // Gegner K.O., aber das Spiel läuft weiter (zählt als gewonnene Runde)
+        scoreRound: () => { if (match === thisMatch && !thisMatch.over) { thisMatch.rounds += 1; state.powerLevel += 300; matchHud(); } },
         end: (won) => { if (!sim.over) finishMission(won); },
         bars: () => {
           document.getElementById("lg-hero-hp").style.width = `${Math.max(0, Math.min(100, sim.heroHp))}%`;
@@ -4623,235 +4960,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
           document.getElementById("lg-ki-num").textContent = Math.floor(sim.ki);
         }
       });
-      return;
     }
-
-    if (mode === 0) {
-      document.getElementById("gta-mode-label").textContent = "TURNIER · 1V1 DUELL";
-      chargeBtn.style.display = "block";
-      ctrlArea.innerHTML = `
-        <button id="btn-m1" class="l-card">⚔️ STRIKE<span>20 KI</span></button>
-        <button id="btn-m2" class="l-card">🔥 BLAST<span>25 KI</span></button>
-        <button id="btn-m3" class="l-card special">💥 ULTIMATE<span>60 KI</span></button>
-        <button id="btn-m4" class="l-card vanish">⚡ VANISH<span>TELEPORT</span></button>
-      `;
-      document.getElementById("btn-m1").onclick = () => {
-        if (sim.ki < 20 || sim.over) return;
-        sim.ki -= 20; sim.heroX = 225; sim.hitStop = 4; sim.shake = 8;
-        playFightSfx("hit");
-        const dmg = 20 + state.selectedStage * 3;
-        sim.enemyHp -= dmg;
-        spawnSparks(275, 115, heroObj.color);
-        spawnFloat(265, 90, `-${dmg} KOMBO!`, "#ffe66d");
-        setTimeout(() => { sim.heroX = 68; }, 210);
-        if (sim.enemyHp <= 0) finishMission(true);
-      };
-      document.getElementById("btn-m2").onclick = () => {
-        if (sim.ki < 25 || sim.over) return;
-        sim.ki -= 25; playFightSfx("zap");
-        Array.of(0, 1, 2).forEach(i => sim.projectiles.push({ x: 105 - i * 18, y: 118 + (i - 1) * 16, vx: 9, fromHero: true, col: heroObj.color }));
-      };
-      document.getElementById("btn-m3").onclick = () => {
-        if (sim.ki < 60 || sim.over) return;
-        sim.ki -= 60; sim.beamTimer = 28; sim.hitStop = 5; sim.shake = 12;
-        playFightSfx("beam");
-        const dmg = 46 + state.selectedStage * 6;
-        sim.enemyHp -= dmg;
-        spawnSparks(275, 115, "#ff0055");
-        spawnFloat(245, 78, `${heroObj.attack}! -${dmg}`, "#ff0055");
-        if (sim.enemyHp <= 0) finishMission(true);
-      };
-      document.getElementById("btn-m4").onclick = () => {
-        if (!sim.vanishReady || sim.over) return;
-        sim.vanishReady = false; sim.warnTimer = 0; sim.heroY = 72;
-        playFightSfx("select"); spawnFloat(70, 82, "VANISH STEP!", "#00f5d4");
-        setTimeout(() => { sim.heroY = 145; }, 380);
-        setTimeout(() => { sim.vanishReady = true; }, 3400);
-      };
-      chargeBtn.onclick = () => {
-        if (sim.over) return;
-        sim.ki = Math.min(100, sim.ki + 30); playFightSfx("charge");
-        spawnSparks(68, 125, "#52e588"); spawnFloat(68, 95, "+30 KI", "#52e588");
-      };
-    } else if (mode === 1) {
-      document.getElementById("gta-mode-label").textContent = "CANYON · KI-RUSH";
-      chargeBtn.style.display = "none";
-      ctrlArea.innerHTML = `
-        <button id="btn-up" class="l-card vanish" style="grid-column: span 2;">⬆️ OBEN AUSWEICHEN<span>FLUG-SPUR</span></button>
-        <button id="btn-down" class="l-card" style="grid-column: span 2;">⬇️ UNTEN AUSWEICHEN<span>BODEN-SPUR</span></button>
-      `;
-      document.getElementById("btn-up").onclick = () => { sim.lane = 0; playFightSfx("click"); };
-      document.getElementById("btn-down").onclick = () => { sim.lane = 1; playFightSfx("click"); };
-    } else {
-      document.getElementById("gta-mode-label").textContent = "NAMEK · KAMEHA-CLASH";
-      chargeBtn.style.display = "none";
-      ctrlArea.innerHTML = `
-        <button id="btn-lock" class="l-card special" style="grid-column: span 4; padding: 12px;">
-          🎯 BEI GRÜNEM RING FEUERN!<span>PRÄZISIONS-TREFFER DRÜCKT DEN STRAHL</span>
-        </button>
-      `;
-      document.getElementById("btn-lock").onclick = () => {
-        if (sim.over) return;
-        const hitZone = Math.abs(Math.sin(sim.ringAngle)) < 0.38;
-        if (hitZone) {
-          sim.beamPos += 16; sim.shake = 9; sim.hitStop = 3;
-          playFightSfx("hit"); spawnSparks(180, 125, "#00f5d4");
-          spawnFloat(175, 85, "PERFEKT! +16%", "#00f5d4");
-          if (sim.beamPos >= 100) { sim.enemyHp = 0; finishMission(true); }
-        } else {
-          sim.beamPos -= 9; playFightSfx("click");
-          spawnFloat(150, 95, "DANEBEN!", "#ff0055");
-        }
-      };
-          }
-        battleModal.classList.remove("hidden");
-    if (mode === 2) playFightSfx("beam");
-
-    // Delta-Time: alle Werte sind auf "pro 60-Hz-Frame" ausgelegt, dt = 1 entspricht 16,67 ms.
-    // Auf 120-Hz-Geräten ist dt ≈ 0,5, bei Rucklern max. 3 (verhindert Sprünge nach Tab-Wechsel).
-    const FRAME_MS = 1000 / 60;
-    let lastFrameT = null;
-
-    function loop(t) {
-      const dt = lastFrameT === null ? 1 : Math.min(3, Math.max(0, (t - lastFrameT) / FRAME_MS));
-      lastFrameT = t;
-
-      if (sim.hitStop > 0) { sim.hitStop -= dt; animFrameId = requestAnimationFrame(loop); return; }
-
-      ctx.save();
-      if (sim.shake > 0) {
-        ctx.translate((Math.random() - 0.5) * sim.shake, (Math.random() - 0.5) * sim.shake);
-        sim.shake *= Math.pow(0.82, dt);
-        if (sim.shake < 0.2) sim.shake = 0;
-      }
-
-      sim.scroll += (mode === 1 ? 5.5 : 1.2) * dt;
-      drawStageBackground(ctx, 356, 245, sim.scroll, lvl - 1, t);
-
-      const hover = Math.sin(t / 170) * 4;
-
-      if (mode === 0) {
-        if (!sim.over) {
-          sim.ki = Math.min(100, sim.ki + 0.09 * dt);
-          sim.attackCd -= dt;
-          if (sim.attackCd <= 0 && sim.warnTimer <= 0) sim.warnTimer = 40;
-          if (sim.warnTimer > 0) {
-            sim.warnTimer -= dt;
-            if (sim.warnTimer <= 0) {
-              sim.warnTimer = 0;
-              sim.projectiles.push({ x: 245, y: 125, vx: -(6.5 + lvl * 0.4), fromHero: false, col: "#ff0055" });
-              sim.attackCd = Math.max(60, 120 - lvl * 7);
-            }
-          }
-        }
-        if (sim.warnTimer > 0) {
-          ctx.fillStyle = "#ff0055"; ctx.font = "bold 36px Anton, sans-serif";
-          ctx.fillText("!", sim.enemyX - 8, 52);
-        }
-        if (sim.beamTimer > 0) {
-          sim.beamTimer = Math.max(0, sim.beamTimer - dt);
-          drawBeam(ctx, 95, 290, 120, 28 * Math.min(1, sim.beamTimer / 8), heroObj.color, t);
-        }
-      } else if (mode === 1) {
-        sim.heroY = sim.lane === 0 ? 105 : 178;
-        if (!sim.over) {
-          sim.attackCd -= dt;
-          if (sim.attackCd <= 0) {
-            const isOrb = Math.random() < 0.35;
-            const spawnLane = Math.random() < 0.5 ? 105 : 178;
-            sim.projectiles.push({ x: 350, y: spawnLane - 20, vx: -(5.8 + lvl * 0.45), fromHero: false, isOrb, col: isOrb ? "#00f5d4" : "#ff0055" });
-            sim.attackCd = Math.max(36, 68 - lvl * 3);
-          }
-        }
-      } else {
-        sim.ringAngle += (0.075 + lvl * 0.006) * dt;
-        if (!sim.over) {
-          sim.beamPos -= (0.16 + lvl * 0.02) * dt;
-          if (sim.beamPos <= 0) { sim.heroHp = 0; finishMission(false); }
-        }
-        const clashX = 75 + (sim.beamPos / 100) * 205;
-        drawBeam(ctx, 280, clashX, 128, 20, "#ff0055", t + 500);
-        drawBeam(ctx, 75, clashX, 128, 20, heroObj.color, t);
-        const pulseR = 24 + Math.abs(Math.sin(sim.ringAngle)) * 28;
-        ctx.strokeStyle = "#52e588"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(178, 65, 25, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "#ffe66d"; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(178, 65, pulseR, 0, Math.PI * 2); ctx.stroke();
-      }
-
-      // Kämpfer mit Aura, Flammen, Atem-Animation und Leuchtrand (Füße bei y + 40)
-      drawFighterUnstretched(ctx, heroSprite, sim.heroX, sim.heroY + 40 + hover, { color: heroObj.color, t });
-      drawFighterUnstretched(ctx, enemySprite, sim.enemyX, sim.enemyY + 40 - hover, { color: "#ff0055", flip: true, t: t + 900 });
-
-      sim.projectiles = sim.projectiles.filter(p => {
-        p.x += p.vx * dt;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.isOrb ? 13 : 11, 0, Math.PI * 2);
-        ctx.fillStyle = p.col; ctx.fill();
-        if (p.fromHero && p.x >= sim.enemyX - 25) {
-          const dmg = 9 + state.selectedStage;
-          sim.enemyHp -= dmg; spawnSparks(sim.enemyX - 15, p.y, p.col); playFightSfx("hit");
-          spawnFloat(sim.enemyX - 20, 90, `-${dmg}`, p.col);
-          if (sim.enemyHp <= 0) finishMission(true);
-          return false;
-        }
-        if (!p.fromHero && Math.abs(p.x - sim.heroX) < 26) {
-          if (mode === 0 && sim.heroY < 100) {
-            spawnFloat(sim.heroX, 85, "VANISH!", "#00f5d4"); return false;
-          }
-          if (mode === 1 && Math.abs(p.y - (sim.heroY - 20)) > 28) return true;
-          if (p.isOrb) {
-            const dmg = 22; sim.enemyHp -= dmg; playFightSfx("hit");
-            spawnSparks(sim.heroX, p.y, "#00f5d4"); spawnFloat(sim.heroX, 85, `KONTER -${dmg}!`, "#00f5d4");
-            if (sim.enemyHp <= 0) finishMission(true);
-          } else {
-            const dmg = 18 + lvl * 2; sim.heroHp -= dmg; sim.shake = 10; playFightSfx("hit");
-            spawnSparks(sim.heroX, p.y, "#ff0055"); spawnFloat(sim.heroX - 10, 85, `-${dmg}`, "#ff0055");
-            if (sim.heroHp <= 0) finishMission(false);
-          }
-          return false;
-        }
-        return p.x > -20 && p.x < 375;
-      });
-
-      sim.sparks = sim.sparks.filter(s => {
-        s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-        ctx.fillStyle = s.col; ctx.fillRect(s.x, s.y, 4, 4);
-        return s.life > 0;
-      });
-
-      sim.floats = sim.floats.filter(ft => {
-        ft.y -= 0.8 * dt; ft.life -= dt;
-        ctx.fillStyle = "#000"; ctx.font = "bold 17px Anton, sans-serif";
-        ctx.fillText(ft.txt, ft.x + 2, ft.y + 2);
-        ctx.fillStyle = ft.col; ctx.fillText(ft.txt, ft.x, ft.y);
-        return ft.life > 0;
-      });
-
-      if (sim.koBanner) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
-        ctx.fillRect(0, 92, 356, 58);
-        ctx.fillStyle = /NIEDERLAGE|LEBEN/.test(sim.koBanner) ? "#ff0055" : "#ffe66d";
-        ctx.font = "bold 32px Anton, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(sim.koBanner, 178, 133);
-        ctx.textAlign = "left";
-      }
-
-      ctx.restore();
-      document.getElementById("lg-hero-hp").style.width = `${Math.max(0, sim.heroHp)}%`;
-      document.getElementById("lg-enemy-hp").style.width = `${Math.max(0, (sim.enemyHp / sim.maxEnemyHp) * 100)}%`;
-      document.getElementById("lg-ki-fill").style.width = `${Math.min(100, sim.ki)}%`;
-      document.getElementById("lg-ki-num").textContent = Math.floor(sim.ki);
-      if (mode === 0) {
-        document.getElementById("btn-m1").disabled = sim.ki < 20 || sim.over;
-        document.getElementById("btn-m2").disabled = sim.ki < 25 || sim.over;
-        document.getElementById("btn-m3").disabled = sim.ki < 60 || sim.over;
-        document.getElementById("btn-m4").disabled = !sim.vanishReady || sim.over;
-      }
-      animFrameId = requestAnimationFrame(loop);
-    }
-
-    animFrameId = requestAnimationFrame(loop);
   }
 
   document.getElementById("campaign-btn")?.addEventListener("click", startDbzMission);
@@ -4863,6 +4972,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
   document.getElementById("battle-close-btn").addEventListener("click", () => {
     if (match) match.over = true;
     clearInterval(matchTimer);
+    mgStopVoice();
     cancelAnimationFrame(animFrameId);
     battleModal.classList.add("hidden");
   });
