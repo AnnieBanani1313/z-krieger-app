@@ -1,9 +1,9 @@
 // ===== Z-KRIEGER: DIE 7 DRAGONBALLS =====
-// Pro Trainingstag (2 Übungen geschafft) wird 1 Dragonball gefunden, höchstens 1 pro Tag.
+// Pro Trainingstag (5 Übungen geschafft) wird 1 Dragonball gefunden, höchstens 1 pro Tag.
 // Mit allen 7 erscheint Shenlong und erfüllt einen Wunsch. Danach verstreuen sich die Kugeln.
 (function initDragonballs() {
   const BALLS = 7;
-  const EXERCISES_FOR_BALL = 2;
+  const EXERCISES_FOR_BALL = 5;
   const BOOST_EXERCISES = 6;
   const POWER_WISH = 20000;
 
