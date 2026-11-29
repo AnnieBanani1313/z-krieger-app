@@ -1627,7 +1627,9 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 (function initDbzLegendsSystem() {
   const MIN_EXERCISE_SEC = 15;
   const EXERCISES_PER_TICKET = 2;
-  const MAX_TICKETS_PER_DAY = 4;
+  // Kein Tageslimit: alle 2 Übungen gibt es ein Ticket, gesammelte Tickets verfallen nicht
+  const MATCH_SECONDS = 180;  // jedes Spiel dauert 3 Minuten …
+  const MATCH_LIVES = 3;      // … oder bis alle 3 Leben weg sind
 
   function ensureCampaignState() {
     const today = getTodayKey();
@@ -1635,7 +1637,6 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       state.campaignDate = today;
       state.dailyExerciseCount = 0;
       state.dailyTicketsEarned = 0;
-      state.battleTickets = 0;
     }
     if (typeof state.campaignStage !== "number") state.campaignStage = 1;
     if (typeof state.battleTickets !== "number") state.battleTickets = 0;
@@ -1669,6 +1670,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
           <button id="lg-mute-btn" class="lg-mute-btn" type="button" aria-pressed="false" aria-label="Kampf-Sound stummschalten">🔊</button>
         </div>
       </div>
+      <div id="lg-match-hud" class="lg-match-hud" aria-live="off"></div>
       <div class="legends-hud">
         <div>
           <div id="lg-hero-name" class="legends-name">SON GOKU</div>
@@ -1754,13 +1756,13 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
   completeExercise = function (gainedXP, gainedPower) {
     ensureCampaignState();
     state.dailyExerciseCount = (state.dailyExerciseCount || 0) + 1;
-    if (state.dailyExerciseCount % EXERCISES_PER_TICKET === 0 && (state.dailyTicketsEarned || 0) < MAX_TICKETS_PER_DAY) {
-      state.dailyTicketsEarned += 1;
+    if (state.dailyExerciseCount % EXERCISES_PER_TICKET === 0) {
+      state.dailyTicketsEarned = (state.dailyTicketsEarned || 0) + 1;
       state.battleTickets += 1;
       setTimeout(() => {
         playSound("stageup");
         document.getElementById("ticket-modal-title").textContent = `WELT-LEVEL ${state.campaignStage}`;
-        document.getElementById("ticket-modal-desc").textContent = `Ticket ${state.dailyTicketsEarned}/${MAX_TICKETS_PER_DAY} heute frei! Starte den Kampf!`;
+        document.getElementById("ticket-modal-desc").textContent = `Neues Kampf-Ticket! 3 Minuten, 3 Leben. Starte den Kampf!`;
         document.getElementById("ticket-play-now").classList.remove("hidden");
         ticketModal.classList.remove("hidden");
       }, 450);
@@ -1779,10 +1781,6 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       campBtn.className = "hud-chip senzu-on camp-ready";
       campBtn.style.opacity = "1";
       campBtn.innerHTML = `<span class="camp-label">${icon("swords")}KAMPF STARTEN</span><span class="camp-count">${state.battleTickets}×</span>`;
-    } else if (state.dailyTicketsEarned >= MAX_TICKETS_PER_DAY) {
-      campBtn.className = "hud-chip camp-limit";
-      campBtn.style.opacity = "0.5";
-      campBtn.innerHTML = `<span class="camp-label">${icon("swords")}TAGESLIMIT</span>${campDots(MAX_TICKETS_PER_DAY, MAX_TICKETS_PER_DAY)}`;
     } else {
       campBtn.className = "hud-chip camp-progress";
       campBtn.style.opacity = "1";
@@ -2435,8 +2433,8 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     if (!sim.koBanner) return;
     ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
     ctx.fillRect(0, 92, MG_W, 58);
-    ctx.fillStyle = sim.koBanner === "NIEDERLAGE" ? "#ff0055" : "#ffe66d";
-    ctx.font = "bold 36px Anton, sans-serif";
+    ctx.fillStyle = /NIEDERLAGE|LEBEN/.test(sim.koBanner) ? "#ff0055" : "#ffe66d";
+    ctx.font = "bold 32px Anton, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(sim.koBanner, MG_W / 2, 133);
     ctx.textAlign = "left";
@@ -2510,7 +2508,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       return r.map(([x, y]) => [x - mx, y - my]);
     };
 
-    const G = { piece: null, next: makePiece(), fallT: 0, intro: 170, beamT: 0, shake: 0,
+    const G = { piece: null, next: makePiece(), fallT: 0, intro: env.intro || 170, beamT: 0, shake: 0,
       garbT: 480 + rnd() * 240, warnT: 0, warnMax: 150 };
     const spawn = () => {
       G.piece = G.next; G.next = makePiece();
@@ -2712,10 +2710,10 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     const SPEED = 2.5 + Math.min(1.5, (lvl - 2) * 0.12);
     const HERO_SX = 78;
-    const H = { wx: 30, y: 192, vy: 0, ground: true, jumps: 0, inv: 0, hearts: 3, shootCd: 0 };
+    const H = { wx: 30, y: 192, vy: 0, ground: true, jumps: 0, inv: 0, hearts: env.lives || 3, shootCd: 0 };
     const blasts = [], shots = [];
     let shotT = 260 + rnd() * 200, warn = null;
-    let intro = 170, shake = 0, finale = 0, got = 0;
+    let intro = env.intro || 170, shake = 0, finale = 0, got = 0;
     sim.enemyHp = 100; sim.maxEnemyHp = 100; sim.heroHp = 100; sim.ki = 0;
 
     const landOn = (wx, prevFeet, feet) => {
@@ -2728,7 +2726,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const stepUp = (wx, feet) => plats.find(p => !p.float && wx + 7 >= p.x && wx - 7 <= p.x + p.w && p.y < feet && feet - p.y <= 30);
     const hurt = (why) => {
       if (H.inv > 0 || sim.over) return;
-      H.hearts -= 1; H.inv = 90; shake = 9; playFightSfx("hit");
+      H.hearts -= 1; env.loseLife && env.loseLife(); H.inv = 90; shake = 9; playFightSfx("hit");
       fx.text(HERO_SX, H.y - 60, why, "#ff4d6d");
       if (H.hearts <= 0) env.end(false);
     };
@@ -2937,7 +2935,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const bossMax = Math.round(80 + (lvl - 2) * 14);
     const boss = { on: false, x: 420, y: 122, hp: bossMax, pi: 0, cd: 80, beam: null, burst: 0, ph: 0, phase: 1 };
     sim.enemyHp = bossMax; sim.maxEnemyHp = bossMax;
-    let clock = 0, intro = 170, shake = 0, flash = 0, scroll = 0;
+    let clock = 0, intro = env.intro || 170, shake = 0, flash = 0, scroll = 0;
 
     const hurt = (d) => {
       if (H.inv > 0 || sim.over) return;
@@ -3200,7 +3198,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
 
     const hero = mover(1, 1, 0.085);
-    let queued = null, lives = 3, inv = 0, power = 0, got = 0, intro = 170, finale = 0, shake = 0;
+    let queued = null, lives = env.lives || 3, inv = 0, power = 0, got = 0, intro = env.intro || 170, finale = 0, shake = 0;
     const nShades = Math.min(5, 2 + Math.floor((lvl - 2) / 3));
     const chaseP = Math.min(0.85, 0.5 + (lvl - 2) * 0.04);
     const shadeSpeed = Math.min(0.08, 0.052 + (lvl - 2) * 0.003);
@@ -3273,7 +3271,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
             if (power > 0) {
               s.gone = 240; fx.burst(px(sx), py(sy), "#7bdff2", 16); fx.text(px(sx), py(sy) - 8, "WEG!", "#7bdff2"); playFightSfx("hit");
             } else if (inv <= 0) {
-              lives--; inv = 110; shake = 10; playFightSfx("hit");
+              lives--; env.loseLife && env.loseLife(); inv = 110; shake = 10; playFightSfx("hit");
               fx.text(px(hx), py(hy) - 10, "ERWISCHT!", "#ff4d6d");
               hero.x = hero.tx = 1; hero.y = hero.ty = 1; hero.t = 1; hero.dir = null; queued = null;
               heroDist = bfs(1, 1);
@@ -3359,7 +3357,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       if (!rocks.has(k)) { rocks.add(k); i++; }
     }
     let snake = START.map(s => ({ ...s })), dir = "r", nextDir = "r";
-    let stepT = 0, grow = 0, lives = 3, got = 0, inv = 0, intro = 170, shake = 0, crashFlash = 0;
+    let stepT = 0, grow = 0, lives = env.lives || 3, got = 0, inv = 0, intro = env.intro || 170, shake = 0, crashFlash = 0;
     const baseStep = Math.max(4.5, 9 - (lvl - 2) * 0.35) * (0.9 + rnd() * 0.2);
     let food = null, golden = null, goldenT = 0, orbCount = 0;
     let bolt = null, boltT = 360 + rnd() * 200;
@@ -3390,7 +3388,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     const crash = (why) => {
       if (inv > 0) return;
-      lives--; shake = 10; crashFlash = 20; playFightSfx("hit");
+      lives--; env.loseLife && env.loseLife(); shake = 10; crashFlash = 20; playFightSfx("hit");
       fx.text(OX + snake[0].x * CS, OY + snake[0].y * CS - 6, why, "#ff4d6d");
       if (lives <= 0) { env.end(false); return; }
       snake = START.map(s => ({ ...s })); dir = nextDir = "r"; grow = 0; inv = 90;
@@ -3540,7 +3538,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const totalHp = bricks.reduce((a, b) => a + b.hp, 0);
     const P = { x: MG_W / 2, w: 58 - Math.min(14, (lvl - 2) * 1.2), y: 226, stun: 0, left: false, right: false, tx: null };
     const speed = Math.min(5.2, 3.5 + (lvl - 2) * 0.12);
-    let balls = [], lives = 3, pierce = 0, intro = 170, shake = 0, shotT = 200 + rnd() * 120;
+    let balls = [], lives = env.lives || 3, pierce = 0, intro = env.intro || 170, shake = 0, shotT = 200 + rnd() * 120;
     const eShots = [];
     const newBall = () => { balls = [{ x: P.x, y: P.y - 8, vx: 0, vy: 0, stuck: true }]; };
     newBall();
@@ -3572,7 +3570,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
           fx.text(br.x + BW / 2, br.y, "DREIFACH!", "#4cc9f0");
         }
         if (br.special === "pierce") { pierce = 300; fx.text(br.x + BW / 2, br.y, "DURCHSCHLAG!", "#ff9f1c"); }
-        if (br.special === "senzu") { lives = Math.min(3, lives + 1); fx.text(br.x + BW / 2, br.y, "SENZU +1", "#80ed99"); }
+        if (br.special === "senzu") { if (lives < 3) { lives += 1; env.gainLife && env.gainLife(); } fx.text(br.x + BW / 2, br.y, "SENZU +1", "#80ed99"); }
       } else playFightSfx("click");
       if (sim.enemyHp <= 0) { sim.enemyHp = 0; env.end(true); }
     };
@@ -3621,7 +3619,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
         const before = balls.length;
         balls = balls.filter(bl => bl.y < MG_H + 10);
         if (before && !balls.length) {
-          lives--; shake = 9; playFightSfx("hit"); fx.text(P.x, P.y - 20, "KUGEL VERLOREN!", "#ff4d6d");
+          lives--; env.loseLife && env.loseLife(); shake = 9; playFightSfx("hit"); fx.text(P.x, P.y - 20, "KUGEL VERLOREN!", "#ff4d6d");
           if (lives <= 0) env.end(false); else newBall();
         }
         // Gegner schießt durch die Lücken
@@ -3703,7 +3701,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const TIME = 45 * 60;
     const friends = CHARACTERS.filter(c => c.id !== heroObj.id && c.id !== enemyObj.id)
       .sort(() => rnd() - 0.5).slice(0, 3).map(c => ({ c, im: mgCharImage(c.id) }));
-    let hits = 0, lives = 3, time = TIME, intro = 170, spawnT = 30, shake = 0;
+    let hits = 0, lives = env.lives || 3, time = TIME, intro = env.intro || 170, spawnT = 30, shake = 0;
     sim.maxEnemyHp = GOAL; sim.enemyHp = GOAL; sim.heroHp = 100; sim.ki = 100;
 
     const spawn = () => {
@@ -3725,7 +3723,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       const k = h.pop.kind;
       h.pop.hit = true; h.pop.t = Math.max(h.pop.t, h.pop.life - 10);
       if (k === "friend") {
-        lives--; shake = 9; playFightSfx("hit"); fx.text(h.x, h.y - 40, "FREUND!", "#80ed99");
+        lives--; env.loseLife && env.loseLife(); shake = 9; playFightSfx("hit"); fx.text(h.x, h.y - 40, "FREUND!", "#80ed99");
         if (lives <= 0) env.end(false);
       } else if (k === "senzu") {
         time = Math.min(TIME, time + 300); playFightSfx("select"); fx.text(h.x, h.y - 40, "+5 SEK", "#80ed99");
@@ -3753,7 +3751,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
           h.pop.t += dt;
           if (h.pop.t >= h.pop.life) {
             if (h.pop.kind === "bomb" && !h.pop.hit) {
-              lives--; shake = 12; playFightSfx("hit"); fx.burst(h.x, h.y - 20, "#ff9f1c", 20); fx.text(h.x, h.y - 40, "BUMM!", "#ff9f1c");
+              lives--; env.loseLife && env.loseLife(); shake = 12; playFightSfx("hit"); fx.burst(h.x, h.y - 20, "#ff9f1c", 20); fx.text(h.x, h.y - 40, "BUMM!", "#ff9f1c");
               if (lives <= 0) env.end(false);
             }
             h.pop = null;
@@ -3822,7 +3820,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const deck = chars.concat(chars).sort(() => rnd() - 0.5);
     const cards = deck.map((d, i) => ({ d, x: OX + (i % COLS) * (CW + GAP), y: OY + Math.floor(i / COLS) * (CH + GAP), up: false, done: false, a: 0 }));
     const TIME = (50 + PAIRS * 4 - Math.min(15, lvl)) * 60;
-    let time = TIME, open = [], lockT = 0, found = 0, intro = 170, shuffleT = 600 + rnd() * 300, warnT = 0, swapPair = null;
+    let time = TIME, open = [], lockT = 0, found = 0, intro = env.intro || 170, shuffleT = 600 + rnd() * 300, warnT = 0, swapPair = null;
     sim.maxEnemyHp = PAIRS; sim.enemyHp = PAIRS; sim.heroHp = 100; sim.ki = 100;
 
     mgInfoButton(ctrlArea, "TIPPE ZWEI KARTEN AN – FINDE DIE PAARE!", "rotate");
@@ -3940,7 +3938,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const top = { x: MG_W / 2 - 50, wy: GOAL + 60, w: 100, type: "normal" };
     plats.push(top);
     const H = { x: MG_W / 2, wy: 0, vy: 8.2, dir: 0, inv: 0 };
-    let camY = 0, lives = 3, intro = 170, shake = 0, finale = 0, dropT = 260 + rnd() * 200, got = 0;
+    let camY = 0, lives = env.lives || 3, intro = env.intro || 170, shake = 0, finale = 0, dropT = 260 + rnd() * 200, got = 0;
     const drops = [];
     const screenY = (w) => MG_H - 22 - (w - camY);
     sim.maxEnemyHp = 100; sim.enemyHp = 100; sim.heroHp = 100; sim.ki = 0;
@@ -3956,7 +3954,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
 
     const loseLife = (why) => {
       if (H.inv > 0 || sim.over) return;
-      lives--; shake = 10; playFightSfx("hit"); fx.text(H.x, screenY(H.wy) - 40, why, "#ff4d6d");
+      lives--; env.loseLife && env.loseLife(); shake = 10; playFightSfx("hit"); fx.text(H.x, screenY(H.wy) - 40, why, "#ff4d6d");
       if (lives <= 0) { env.end(false); return; }
       H.inv = 100;
     };
@@ -4076,7 +4074,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const G = 0.11;
     let wind = (rnd() - 0.5) * (0.03 + Math.min(0.04, (lvl - 2) * 0.004));
     let angle = 50, power = 0, charging = false, angUp = false, angDown = false;
-    let turn = "hero", shot = null, intro = 170, shake = 0, enemyThink = 0;
+    let turn = "hero", shot = null, intro = env.intro || 170, shake = 0, enemyThink = 0;
     const eMax = 100;
     sim.maxEnemyHp = eMax; sim.enemyHp = eMax; sim.heroHp = 100; sim.ki = 0;
     const hitDmg = 30 + env.heroStage * 2;
@@ -4222,7 +4220,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     }
     const lastT = notes.length ? notes[notes.length - 1].t : LEN;
     const eMax = Math.round(notes.length * 2 * 0.7);
-    let clock = 0, combo = 0, intro = 170, shake = 0, beamT = 0;
+    let clock = 0, combo = 0, intro = env.intro || 170, shake = 0, beamT = 0;
     const flash = [0, 0, 0, 0];
     sim.maxEnemyHp = eMax; sim.enemyHp = eMax; sim.heroHp = 100; sim.ki = 0;
 
@@ -4335,7 +4333,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     const sway = lvl >= 5 && rnd() < 0.5;
     const hue0 = rnd() * 360;
     const tower = [{ x: MG_W / 2 - BASE_W / 2, w: BASE_W }];
-    let mover = null, lives = 3, intro = 170, shake = 0, finale = 0, camY = 0, fallers = [];
+    let mover = null, lives = env.lives || 3, intro = env.intro || 170, shake = 0, finale = 0, camY = 0, fallers = [];
     const speed0 = 1.6 + Math.min(1.8, (lvl - 2) * 0.13);
     const newMover = () => {
       const last = tower[tower.length - 1];
@@ -4352,7 +4350,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       const l = Math.max(mover.x, last.x), r = Math.min(mover.x + mover.w, last.x + last.w);
       const yTop = BASE_Y - tower.length * BH;
       if (r - l <= 0) {
-        lives--; shake = 10; playFightSfx("hit");
+        lives--; env.loseLife && env.loseLife(); shake = 10; playFightSfx("hit");
         fallers.push({ x: mover.x, y: yTop, w: mover.w, vy: 0 });
         fx.text(MG_W / 2, yTop - 20 + camY, "DANEBEN!", "#ff4d6d");
         if (lives <= 0) { env.end(false); return; }
@@ -4440,12 +4438,9 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
   function startDbzMission() {
     ensureCampaignState();
     if (state.battleTickets <= 0) {
-      document.getElementById("ticket-modal-title").textContent =
-        state.dailyTicketsEarned >= MAX_TICKETS_PER_DAY ? "TAGESLIMIT (4/4)" : "ARENA GESPERRT";
+      document.getElementById("ticket-modal-title").textContent = "ARENA GESPERRT";
       document.getElementById("ticket-modal-desc").textContent =
-        state.dailyTicketsEarned >= MAX_TICKETS_PER_DAY
-          ? "Alle 4 Kämpfe für heute geschafft! Morgen warten neue Gegner auf dich."
-          : `Mach noch ${EXERCISES_PER_TICKET - (state.dailyExerciseCount % EXERCISES_PER_TICKET)} Übung(en), um Welt-Level ${state.campaignStage} zu starten!`;
+        `Mach noch ${EXERCISES_PER_TICKET - (state.dailyExerciseCount % EXERCISES_PER_TICKET)} Übung(en), um Welt-Level ${state.campaignStage} zu starten!`;
       document.getElementById("ticket-play-now").classList.add("hidden");
       ticketModal.classList.remove("hidden");
       return;
@@ -4454,7 +4449,85 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     document.getElementById("ticket-play-now").classList.remove("hidden");
     state.battleTickets -= 1;
     updateUI();
+    beginMatch();
+  }
+
+  // ---------- PARTIE: 3 Minuten ODER 3 Leben ----------
+  // Eine Partie besteht aus beliebig vielen Runden desselben Spiels.
+  // Runde verloren = 1 Leben weg (bzw. die Treffer im Spiel kosten direkt Leben).
+  // Runde gewonnen = Bonus und sofort die nächste Runde. Wer die 3 Minuten übersteht, gewinnt.
+  let match = null;
+  let matchTimer = null;
+
+  function matchHud() {
+    const hud = document.getElementById("lg-match-hud");
+    if (!hud || !match) return;
+    const left = Math.max(0, Math.ceil((match.endAt - Date.now()) / 1000));
+    const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, "0");
+    const hearts = Array.from({ length: MATCH_LIVES }, (_, i) =>
+      `<span class="lg-heart${i < match.lives ? "" : " off"}">♥</span>`).join("");
+    hud.innerHTML =
+      `<span class="lg-clock${left <= 20 ? " hurry" : ""}">⏱ ${mm}:${ss}</span>` +
+      `<span class="lg-hearts" aria-label="${match.lives} Leben">${hearts}</span>` +
+      `<span class="lg-rounds">🏆 ${match.rounds}</span>`;
+  }
+
+  function beginMatch() {
+    const lvl = state.campaignStage;
+    let gameNr = null;
+    if (lvl >= 2) {
+      // Jeder Kampf = nächstes Spiel der Reihe (auch nach einer Niederlage).
+      const GAME_KEY = "zkrieger_spiel_nr";
+      const stored = parseInt(localStorage.getItem(GAME_KEY), 10);
+      gameNr = Number.isFinite(stored) ? stored : lvl - 2;
+      localStorage.setItem(GAME_KEY, String(gameNr + 1));
+    }
+    match = { lives: MATCH_LIVES, endAt: Date.now() + MATCH_SECONDS * 1000, rounds: 0, roundNo: 0, gameNr, over: false, sim: null, enemyObj: null };
+    clearInterval(matchTimer);
+    matchTimer = setInterval(() => {
+      if (!match || match.over) return;
+      matchHud();
+      if (Date.now() >= match.endAt) endMatch(true);
+    }, 250);
+    runRound();
+    matchHud();
+  }
+
+  function endMatch(won) {
+    if (!match || match.over) return;
+    const m = match;
+    m.over = true;
+    clearInterval(matchTimer);
+    if (m.sim) { m.sim.over = true; m.sim.koBanner = won ? "ZEIT UM · SIEG!" : "NIEDERLAGE"; }
+    playFightSfx("ko");
+    setTimeout(() => {
+      cancelAnimationFrame(animFrameId);
+      battleModal.classList.add("hidden");
+      const enemyName = m.enemyObj ? m.enemyObj.name : "den Gegner";
+      if (won) {
+        triggerKiImpact(true);
+        const bonus = 1500 + m.rounds * 300;
+        state.campaignStage += 1;
+        state.powerLevel += bonus;
+        document.getElementById("levelup-badge").textContent = `🏆 SIEG +${bonus.toLocaleString("de-DE")} KI`;
+        document.getElementById("levelup-title").textContent = `WELT-LEVEL ${state.campaignStage}`;
+        document.getElementById("levelup-desc").textContent =
+          `3 Minuten gegen ${enemyName} überstanden! ${m.rounds} Runde${m.rounds === 1 ? "" : "n"} gewonnen, ${m.lives} Leben übrig.`;
+      } else {
+        document.getElementById("levelup-badge").textContent = "💥 ALLE LEBEN WEG";
+        document.getElementById("levelup-title").textContent = "WEITER TRAINIEREN";
+        document.getElementById("levelup-desc").textContent =
+          `${m.rounds} Runde${m.rounds === 1 ? "" : "n"} gewonnen. Absolviere 2 Übungen für den nächsten Kampf!`;
+      }
+      document.getElementById("levelup-overlay").classList.remove("hidden");
+      updateUI();
+    }, 1500);
+  }
+
+  function runRound() {
     cancelAnimationFrame(animFrameId);
+    match.roundNo += 1;
+    const livesAtStart = match.lives;
 
     const lvl = state.campaignStage;
     const mode = (lvl - 1) % 3;
@@ -4505,39 +4578,31 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     };
     const spawnFloat = (x, y, txt, col) => sim.floats.push({ x, y, txt, col, life: 42 });
 
+    match.sim = sim;
+    match.enemyObj = enemyObj;
+    const thisMatch = match;
+    // Ende einer RUNDE (nicht der ganzen Partie)
     const finishMission = (won) => {
-      if (sim.over) return;
+      if (sim.over || thisMatch.over || match !== thisMatch) return;
       sim.over = true;
-      sim.koBanner = won ? "SIEG · K.O.!" : "NIEDERLAGE";
-      playFightSfx("ko");
-      setTimeout(() => {
-        cancelAnimationFrame(animFrameId);
-        battleModal.classList.add("hidden");
-        if (won) {
-          triggerKiImpact(true);
-          state.campaignStage += 1;
-          state.powerLevel += 1500;
-          document.getElementById("levelup-badge").textContent = "🏆 SIEG +1.500 KI";
-          document.getElementById("levelup-title").textContent = `WELT-LEVEL ${state.campaignStage}`;
-          document.getElementById("levelup-desc").textContent = `Du hast ${enemyObj.name} besiegt!`;
-        } else {
-          document.getElementById("levelup-badge").textContent = "💥 KNAPP VERLOREN";
-          document.getElementById("levelup-title").textContent = "WEITER TRAINIEREN";
-          document.getElementById("levelup-desc").textContent = "Absolviere 2 Übungen für den nächsten Kampf!";
-        }
-        document.getElementById("levelup-overlay").classList.remove("hidden");
-        updateUI();
-      }, 1150);
+      if (won) {
+        thisMatch.rounds += 1;
+        state.powerLevel += 300;
+        sim.koBanner = "RUNDE GEWONNEN!";
+      } else {
+        // Hat das Spiel die Treffer schon als Leben abgezogen, kostet die Niederlage nichts extra
+        if (thisMatch.lives >= livesAtStart) thisMatch.lives -= 1;
+        sim.koBanner = thisMatch.lives > 0 ? "LEBEN VERLOREN" : "NIEDERLAGE";
+      }
+      playFightSfx(won ? "zap" : "hit");
+      matchHud();
+      if (thisMatch.lives <= 0) { endMatch(false); return; }
+      setTimeout(() => { if (match === thisMatch && !thisMatch.over) runRound(); }, 1300);
     };
 
-    // Ab Welt-Level 2: jede Runde ein anderes Minispiel (Runde 1 bleibt unten unverändert)
+    // Ab Welt-Level 2: jede Partie ein anderes Minispiel (Welt-Level 1 bleibt unten unverändert)
     if (lvl >= 2) {
-      // Jeder Kampf = nächstes Spiel der Reihe (auch nach einer Niederlage).
-      // Eigener Speicher-Schlüssel, damit "zwarriors_neon_v10" unverändert bleibt.
-      const GAME_KEY = "zkrieger_spiel_nr";
-      const stored = parseInt(localStorage.getItem(GAME_KEY), 10);
-      const gameNr = Number.isFinite(stored) ? stored : lvl - 2;
-      localStorage.setItem(GAME_KEY, String(gameNr + 1));
+      const gameNr = match.gameNr || 0;
       const game = MINI_GAMES[((gameNr % MINI_GAMES.length) + MINI_GAMES.length) % MINI_GAMES.length];
       chargeBtn.style.display = "none";
       document.getElementById("gta-mode-label").textContent = game.name;
@@ -4545,6 +4610,11 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       game.run({
         ctx, canvas, ctrlArea, lvl, sim, heroObj, enemyObj, heroSprite, enemySprite,
         heroStage: state.selectedStage,
+        // Leben der Partie: Spiele mit Herzen starten mit diesem Wert und melden jeden Treffer
+        lives: thisMatch.lives,
+        intro: thisMatch.roundNo > 1 ? 44 : 170,
+        loseLife: () => { if (match === thisMatch && thisMatch.lives > 0) { thisMatch.lives -= 1; matchHud(); } },
+        gainLife: () => { if (match === thisMatch && thisMatch.lives < MATCH_LIVES) { thisMatch.lives += 1; matchHud(); } },
         end: (won) => { if (!sim.over) finishMission(won); },
         bars: () => {
           document.getElementById("lg-hero-hp").style.width = `${Math.max(0, Math.min(100, sim.heroHp))}%`;
@@ -4760,8 +4830,8 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
       if (sim.koBanner) {
         ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
         ctx.fillRect(0, 92, 356, 58);
-        ctx.fillStyle = sim.koBanner === "NIEDERLAGE" ? "#ff0055" : "#ffe66d";
-        ctx.font = "bold 36px Anton, sans-serif";
+        ctx.fillStyle = /NIEDERLAGE|LEBEN/.test(sim.koBanner) ? "#ff0055" : "#ffe66d";
+        ctx.font = "bold 32px Anton, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(sim.koBanner, 178, 133);
         ctx.textAlign = "left";
@@ -4791,6 +4861,8 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
   });
   document.getElementById("ticket-later-btn").addEventListener("click", () => ticketModal.classList.add("hidden"));
   document.getElementById("battle-close-btn").addEventListener("click", () => {
+    if (match) match.over = true;
+    clearInterval(matchTimer);
     cancelAnimationFrame(animFrameId);
     battleModal.classList.add("hidden");
   });
