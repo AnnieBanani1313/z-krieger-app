@@ -129,49 +129,57 @@
       { name: "Breite Liegestütze", pose: "pushup", n: 8, tag: "Brust", tip: "Hände weiter als schulterbreit aufsetzen." },
       { name: "Kurzhantel-Curls", pose: "dumbbellcurl", n: 12, tag: "Bizeps", tip: "Ellbogen bleiben am Körper, langsam ablassen." },
       { name: "Hammer-Curls", pose: "dumbbellcurl", n: 12, tag: "Unterarme", tip: "Daumen zeigen nach oben, wie beim Hammer." },
-      { name: "Hantel-Schulterdrücken", pose: "dumbbellcurl", n: 10, tag: "Schultern", tip: "Hanteln gerade über den Kopf drücken." },
-      { name: "Seitheben mit Hanteln", pose: "dumbbellcurl", n: 10, tag: "Schultern", tip: "Arme seitlich bis Schulterhöhe heben, nicht höher." },
+      { name: "Hantel-Schulterdrücken", pose: "shoulderpress", n: 10, tag: "Schultern", tip: "Hanteln gerade über den Kopf drücken." },
+      { name: "Seitheben mit Hanteln", pose: "lateralraise", n: 10, tag: "Schultern", tip: "Arme seitlich bis Schulterhöhe heben, nicht höher." },
       { name: "Dips am Stuhl", pose: "dips", n: 8, tag: "Trizeps", tip: "Po dicht am Stuhl absenken." },
       { name: "Hantelbank-Drücken", pose: "benchpress", n: 10, tag: "Brust", tip: "Gewicht über der Brust hochdrücken!" },
       { name: "Fliegende auf der Bank", pose: "benchpress", n: 10, tag: "Brust", tip: "Arme leicht gebeugt weit öffnen und wieder schließen." },
       { name: "Schattenboxen", pose: "punch", sec: 20, tag: "Ki-Fäuste", tip: "Schnelle Schläge nach vorn!" },
       { name: "Speed-Punches", pose: "punch", sec: 20, tag: "Schnelligkeit", tip: "So schnell wie möglich, Schultern locker." },
-      { name: "Arm-Kreisen", pose: "punch", sec: 30, tag: "Ausdauer", tip: "Arme seitlich ausstrecken, kleine Kreise ziehen." },
-      { name: "Plank mit Schulter-Tippen", pose: "plank", sec: 20, tag: "Stabilität", tip: "Abwechselnd mit einer Hand die andere Schulter tippen." }
+      { name: "Arm-Kreisen", pose: "armcircle", sec: 30, tag: "Ausdauer", tip: "Arme seitlich ausstrecken, kleine Kreise ziehen." },
+      { name: "Plank mit Schulter-Tippen", pose: "shouldertap", sec: 20, tag: "Stabilität", tip: "Abwechselnd mit einer Hand die andere Schulter tippen." }
     ],
     core: [
       { name: "Plank", pose: "plank", sec: 20, tag: "Bauch-Schild", tip: "Bauch und Po fest anspannen!" },
-      { name: "Seitstütz (je Seite)", pose: "plank", sec: 15, tag: "seitlicher Bauch", tip: "Hüfte hoch, Körper bildet eine Linie." },
+      { name: "Seitstütz (je Seite)", pose: "sideplank", sec: 15, tag: "seitlicher Bauch", tip: "Hüfte hoch, Körper bildet eine Linie." },
       { name: "Crunches", pose: "situp", n: 12, tag: "Körpermitte", tip: "Schultern kontrolliert rollen." },
       { name: "Sit-ups", pose: "situp", n: 10, tag: "Bauch", tip: "Füße am Boden, langsam zurückrollen." },
-      { name: "Fahrrad-Crunches", pose: "situp", n: 16, tag: "seitlicher Bauch", tip: "Ellbogen zum gegenüberliegenden Knie." },
-      { name: "Russian Twists", pose: "situp", n: 16, tag: "Drehkraft", tip: "Oberkörper leicht zurück, von links nach rechts drehen." },
+      { name: "Fahrrad-Crunches", pose: "bicycle", n: 16, tag: "seitlicher Bauch", tip: "Ellbogen zum gegenüberliegenden Knie." },
+      { name: "Russian Twists", pose: "twist", n: 16, tag: "Drehkraft", tip: "Oberkörper leicht zurück, von links nach rechts drehen." },
       { name: "Beinheben", pose: "legraise", n: 8, tag: "unterer Bauch", tip: "Beine gestreckt langsam heben und senken." },
-      { name: "Flatterbeine", pose: "legraise", sec: 20, tag: "unterer Bauch", tip: "Beine knapp über dem Boden abwechselnd auf und ab." },
-      { name: "Hollow Hold", pose: "legraise", sec: 15, tag: "Körperspannung", tip: "Rücken flach am Boden, Arme und Beine leicht anheben." },
-      { name: "Bergsteiger", pose: "plank", sec: 20, tag: "Ausdauer", tip: "Im Stütz die Knie abwechselnd schnell zur Brust ziehen." },
-      { name: "Toter Käfer", pose: "legraise", n: 10, tag: "Koordination", tip: "Gegenüberliegenden Arm und Bein langsam strecken." },
-      { name: "Plank mit Hüftheben", pose: "plank", n: 10, tag: "Bauch-Schild", tip: "Im Unterarmstütz den Po kurz nach oben schieben." },
-      { name: "Superman", pose: "plank", n: 10, tag: "Rücken", tip: "Auf dem Bauch liegend Arme und Beine kurz anheben." },
-      { name: "Knie zur Brust", pose: "situp", n: 12, tag: "Bauch", tip: "Sitzend zurücklehnen und die Knie heranziehen." }
+      { name: "Flatterbeine", pose: "flutter", sec: 20, tag: "unterer Bauch", tip: "Beine knapp über dem Boden abwechselnd auf und ab." },
+      { name: "Hollow Hold", pose: "hollow", sec: 15, tag: "Körperspannung", tip: "Rücken flach am Boden, Arme und Beine leicht anheben." },
+      { name: "Bergsteiger", pose: "mountain", sec: 20, tag: "Ausdauer", tip: "Im Stütz die Knie abwechselnd schnell zur Brust ziehen." },
+      { name: "Toter Käfer", pose: "deadbug", n: 10, tag: "Koordination", tip: "Gegenüberliegenden Arm und Bein langsam strecken." },
+      { name: "Plank mit Hüftheben", pose: "hipplank", n: 10, tag: "Bauch-Schild", tip: "Im Unterarmstütz den Po kurz nach oben schieben." },
+      { name: "Superman", pose: "superman", n: 10, tag: "Rücken", tip: "Auf dem Bauch liegend Arme und Beine kurz anheben." },
+      { name: "Knie zur Brust", pose: "kneetuck", n: 12, tag: "Bauch", tip: "Sitzend zurücklehnen und die Knie heranziehen." }
     ],
     legs: [
       { name: "Kniebeugen", pose: "squat", n: 15, tag: "Fester Stand", tip: "Po weit nach hinten schieben." },
       { name: "Sumo-Kniebeugen", pose: "squat", n: 12, tag: "Innenseite", tip: "Füße weit auseinander, Zehen zeigen nach außen." },
       { name: "Hantel-Kniebeugen", pose: "squat", n: 12, tag: "Schwerkraft", tip: "Hantel vor der Brust halten & tief beugen." },
       { name: "Ausfallschritte", pose: "lunge", n: 10, tag: "Ausweichen", tip: "Großer Schritt nach vorn, hinteres Knie Richtung Boden." },
-      { name: "Seitliche Ausfallschritte", pose: "lunge", n: 10, tag: "Beweglichkeit", tip: "Zur Seite treten, das andere Bein bleibt gestreckt." },
+      { name: "Seitliche Ausfallschritte", pose: "sidelunge", n: 10, tag: "Beweglichkeit", tip: "Zur Seite treten, das andere Bein bleibt gestreckt." },
       { name: "Rückwärts-Ausfallschritte", pose: "lunge", n: 10, tag: "Gleichgewicht", tip: "Nach hinten treten, Oberkörper bleibt aufrecht." },
       { name: "Wandsitzen", pose: "wallsit", sec: 25, tag: "Ausdauer", tip: "Knie im 90-Grad-Winkel." },
       { name: "Hampelmänner", pose: "jump", sec: 25, tag: "Speed", tip: "Leichtfüßig auf den Fußballen." },
       { name: "Strecksprünge", pose: "jump", n: 10, tag: "Sprungkraft", tip: "Tief gehen und gestreckt nach oben springen." },
       { name: "Sprung-Kniebeugen", pose: "jump", n: 8, tag: "Raketen-Start", tip: "Explosiv abspringen, weich landen." },
-      { name: "Kniehebelauf", pose: "jump", sec: 20, tag: "Schnelligkeit", tip: "Auf der Stelle laufen, Knie hoch!" },
-      { name: "Wadenheben", pose: "jump", n: 20, tag: "Waden", tip: "Langsam auf die Zehenspitzen und wieder runter." },
-      { name: "Hüftheben", pose: "legraise", n: 12, tag: "Po & Beine", tip: "Auf dem Rücken liegen, Hüfte nach oben drücken." },
-      { name: "Step-ups auf eine Stufe", pose: "lunge", n: 10, tag: "Kraft", tip: "Abwechselnd mit einem Bein auf die Stufe steigen." }
+      { name: "Kniehebelauf", pose: "highknees", sec: 20, tag: "Schnelligkeit", tip: "Auf der Stelle laufen, Knie hoch!" },
+      { name: "Wadenheben", pose: "calfraise", n: 20, tag: "Waden", tip: "Langsam auf die Zehenspitzen und wieder runter." },
+      { name: "Hüftheben", pose: "bridge", n: 12, tag: "Po & Beine", tip: "Auf dem Rücken liegen, Hüfte nach oben drücken." },
+      { name: "Step-ups auf eine Stufe", pose: "stepup", n: 10, tag: "Kraft", tip: "Abwechselnd mit einem Bein auf die Stufe steigen." }
     ]
   };
+  // Symbole für die zusätzlichen Bewegungen (Animationen in app.js → getComicSVG)
+  Object.assign(WORKOUT_ICONS, {
+    shoulderpress: "dumbbell", lateralraise: "dumbbell", armcircle: "rotate", shouldertap: "timer",
+    sideplank: "timer", bicycle: "rotate", twist: "rotate", flutter: "legraise", hollow: "timer",
+    mountain: "steps", deadbug: "legraise", superman: "legraise", bridge: "legraise", calfraise: "jump",
+    sidelunge: "steps", highknees: "steps", stepup: "steps", hipplank: "timer", kneetuck: "rotate"
+  });
+
   const BASE = {
     easy:     { xp: 25, power: 450 },
     advanced: { xp: 45, power: 950 },
