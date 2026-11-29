@@ -1123,6 +1123,31 @@ body {
   transform: none !important;
 }
 
+/* Partie-Anzeige: 3 Minuten, 3 Leben, gewonnene Runden */
+.lg-match-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255, 159, 28, 0.14), rgba(255, 77, 109, 0.12));
+  border: 1px solid rgba(255, 183, 3, 0.35);
+  font-family: 'Anton', sans-serif;
+  font-size: 1rem;
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+.lg-match-hud:empty { display: none; }
+.lg-clock { min-width: 4.2em; font-variant-numeric: tabular-nums; }
+.lg-clock.hurry { color: #ff4d6d; animation: lgHurry 0.6s ease-in-out infinite alternate; }
+@keyframes lgHurry { to { transform: scale(1.12); } }
+.lg-hearts { display: flex; gap: 4px; font-size: 1.15rem; line-height: 1; }
+.lg-heart { color: #ff4d6d; text-shadow: 0 0 6px rgba(255, 77, 109, 0.7); transition: color 0.3s, transform 0.3s; }
+.lg-heart.off { color: rgba(255, 255, 255, 0.18); text-shadow: none; transform: scale(0.8); }
+.lg-rounds { color: #ffe66d; min-width: 3em; text-align: right; }
+
 .gta-wanted-bar {
   display: flex;
   justify-content: space-between;
