@@ -2451,7 +2451,32 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     mgVoice = mgPickVoice();
     speechSynthesis.addEventListener?.("voiceschanged", () => { mgVoice = mgPickVoice(); });
   }
+  // Fertig aufgenommene Comic-Stimme pro Spiel (voice/<id>.webm, erzeugt mit der freien
+  // Piper-Stimme "Thorsten Emotional", CC0). Fehlt die Datei, liest die Gerätestimme vor.
+  const MG_VOICE_FILES = {
+    "KI-STURM": "storm", "KI-STEIN-STAPEL": "puzzle", "SCHLUCHT-LAUF": "runner", "HIMMELS-JAGD": "shooter",
+    "KI-LABYRINTH": "maze", "DRACHEN-SCHLANGE": "snake", "KI-MAUERBRECHER": "breaker", "WICHT-JAGD": "whack",
+    "KI-MEMORY": "memory", "HIMMELSLEITER": "climb", "KI-KANONE": "cannon", "KI-TAKT": "rhythm", "KI-TURM": "stack"
+  };
+  let mgVoiceAudio = null;
   function mgSpeakIntro(title, lines) {
+    if (fightMuted) return;
+    const file = MG_VOICE_FILES[title];
+    if (file) {
+      const au = new Audio(`voice/${file}.webm`);
+      mgVoiceAudio = au;
+      const done = () => { if (mgVoiceAudio === au) { mgSpeaking = false; mgVoiceAudio = null; clearTimeout(mgSpeakGuard); } };
+      au.onended = done;
+      au.onerror = () => { if (mgVoiceAudio === au) { mgVoiceAudio = null; mgSpeaking = false; mgSpeakDevice(title, lines); } };
+      mgSpeaking = true;
+      clearTimeout(mgSpeakGuard);
+      mgSpeakGuard = setTimeout(done, 40000);
+      au.play().catch(() => { if (mgVoiceAudio === au) { mgVoiceAudio = null; mgSpeaking = false; mgSpeakDevice(title, lines); } });
+      return;
+    }
+    mgSpeakDevice(title, lines);
+  }
+  function mgSpeakDevice(title, lines) {
     if (!("speechSynthesis" in window) || fightMuted) return;
     const clean = (s) => s
       .replace(/·/g, ",").replace(/&/g, " und ").replace(/\//g, " oder ").replace(/–/g, ",")
@@ -2476,6 +2501,7 @@ loadSmartImage(document.getElementById("intro-hero-img"), "intro_bg", () => {
     } catch (_) { mgSpeaking = false; }
   }
   function mgStopVoice() {
+    if (mgVoiceAudio) { try { mgVoiceAudio.pause(); } catch (_) {} mgVoiceAudio = null; }
     if (mgSpeaking && "speechSynthesis" in window) speechSynthesis.cancel();
     mgSpeaking = false;
   }

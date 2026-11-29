@@ -1,0 +1,12 @@
+Comic-Stimmen für die Spiel-Erklärungen
+=======================================
+
+Erzeugt mit Piper (https://github.com/rhasspy/piper), Stimme
+"de_DE-thorsten_emotional-medium", Sprecher "amused".
+Stimmdaten: Thorsten-Voice (https://github.com/thorstenMueller/Thorsten-Voice), Lizenz CC0.
+
+Danach 1,27-fach schneller abgespielt (dadurch höher = Comic-Klang),
+heller gefiltert und als WebM/Opus (40 kbit/s) gespeichert.
+
+Datei = Spiel: storm, puzzle, runner, shooter, maze, snake, breaker,
+whack, memory, climb, cannon, rhythm, stack
